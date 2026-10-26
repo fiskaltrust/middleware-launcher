@@ -28,7 +28,30 @@ namespace fiskaltrust.Launcher.Commands
 {
     public class DoctorCommand : RunCommand
     {
-        public DoctorCommand(string name = "doctor") : base(name) { }
+        // The LauncherUpdater runs `doctor --launcher-configuration <file>` followed by every set property of the
+        // launcher configuration as an option (see LauncherConfigurationToArgs in the updater). Options that are
+        // not already defined by the run command are accepted here, but ignored, so that parsing does not fail.
+        public Option<string?> LauncherConfigurationOption { get; } = new("--launcher-configuration") { Hidden = true };
+        public Option<string?> LauncherServiceUriOption { get; } = new("--launcher-service-uri") { Hidden = true };
+        public Option<bool> UseMonolithicLauncherOption { get; } = new("--use-monolithic-launcher") { Hidden = true };
+        public Option<string?> LauncherVersionOption { get; } = new("--launcher-version") { Hidden = true };
+
+        public DoctorCommand(string name = "doctor") : base(name)
+        {
+            // The updater passes the whole launcher configuration to doctor, so unknown options are tolerated.
+            TreatUnmatchedTokensAsErrors = false;
+
+            Options.Add(LauncherConfigurationOption);
+            Options.Add(LauncherServiceUriOption);
+            Options.Add(UseMonolithicLauncherOption);
+            Options.Add(LauncherVersionOption);
+        }
+
+        public DoctorOptions BindDoctorOptions(ParseResult parseResult) => new(
+            BindLauncherConfiguration(parseResult),
+            parseResult.GetValue(LauncherConfigurationFileOption)!,
+            parseResult.GetValue(LegacyConfigurationFileOption)!,
+            mergeLegacyConfigIfExists: false);
     }
 
     public class DoctorOptions

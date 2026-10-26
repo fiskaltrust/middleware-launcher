@@ -22,28 +22,64 @@ namespace fiskaltrust.Launcher.Commands
 {
     public record SubArguments(IEnumerable<string> Args);
 
+    internal static class ParseResultExtensions
+    {
+        /// <summary>
+        /// Returns the value of a boolean flag only if it was explicitly passed on the command line, so that
+        /// an omitted flag does not overwrite values from configuration files with <c>false</c>.
+        /// </summary>
+        public static bool? GetFlag(this ParseResult parseResult, Option<bool> option)
+            => parseResult.GetResult(option) is { Implicit: false } ? parseResult.GetValue(option) : null;
+    }
+
     public class CommonCommand : Command
     {
+        public Option<Guid?> CashboxIdOption { get; } = new("--cashbox-id");
+        public Option<string?> AccessTokenOption { get; } = new("--access-token");
+        public Option<bool> SandboxOption { get; } = new("--sandbox");
+        public Option<string?> LogFolderOption { get; } = new("--log-folder");
+        public Option<LogLevel?> LogLevelOption { get; } = new("--log-level", "-v", "--verbosity")
+        {
+            Description = "Set the log level of the application."
+        };
+
+        public Option<string> LauncherConfigurationFileOption { get; } = new("--launcher-configuration-file")
+        {
+            DefaultValueFactory = _ => Paths.LauncherConfigurationFileName
+        };
+        public Option<string> LegacyConfigurationFileOption { get; } = new("--legacy-configuration-file")
+        {
+            DefaultValueFactory = _ => Paths.LegacyConfigurationFileName
+        };
+
         public CommonCommand(string name, bool addCliOnlyParameters = true) : base(name)
         {
-            AddOption(new Option<Guid?>("--cashbox-id"));
-            AddOption(new Option<string?>("--access-token"));
-            AddOption(new Option<bool>("--sandbox"));
-            AddOption(new Option<string?>("--log-folder"));
-
-            var logLevelOption = new Option<LogLevel?>("--log-level", "Set the log level of the application.");
-            logLevelOption.AddAlias("-v");
-            logLevelOption.AddAlias("--verbosity");
-            AddOption(logLevelOption);
+            Options.Add(CashboxIdOption);
+            Options.Add(AccessTokenOption);
+            Options.Add(SandboxOption);
+            Options.Add(LogFolderOption);
+            Options.Add(LogLevelOption);
 
             if (addCliOnlyParameters)
             {
-                AddOption(new Option<string>("--launcher-configuration-file",
-                    getDefaultValue: () => Paths.LauncherConfigurationFileName));
-                AddOption(new Option<string>("--legacy-configuration-file",
-                    getDefaultValue: () => Paths.LegacyConfigurationFileName));
+                Options.Add(LauncherConfigurationFileOption);
+                Options.Add(LegacyConfigurationFileOption);
             }
         }
+
+        public virtual LauncherConfiguration BindLauncherConfiguration(ParseResult parseResult) => new()
+        {
+            CashboxId = parseResult.GetValue(CashboxIdOption),
+            AccessToken = parseResult.GetValue(AccessTokenOption),
+            Sandbox = parseResult.GetFlag(SandboxOption),
+            LogFolder = parseResult.GetValue(LogFolderOption),
+            LogLevel = parseResult.GetValue(LogLevelOption),
+        };
+
+        public CommonOptions BindCommonOptions(ParseResult parseResult) => new(
+            BindLauncherConfiguration(parseResult),
+            parseResult.GetValue(LauncherConfigurationFileOption)!,
+            parseResult.GetValue(LegacyConfigurationFileOption)!);
     }
 
     public class CommonOptions

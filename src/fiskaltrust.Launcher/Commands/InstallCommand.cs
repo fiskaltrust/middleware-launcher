@@ -10,13 +10,24 @@ namespace fiskaltrust.Launcher.Commands
 {
     public class InstallCommand : CommonCommand
     {
+        public Option<string?> ServiceNameOption { get; } = new("--service-name");
+        public Option<string?> ServiceDisplayNameOption { get; } = new("--service-display-name");
+        public Option<string?> ServiceDescriptionOption { get; } = new("--service-description");
+        public Option<bool> DelayedStartOption { get; } = new("--delayed-start");
+
         public InstallCommand() : base("install")
         {
-            AddOption(new Option<string?>("--service-name"));
-            AddOption(new Option<string?>("--service-display-name"));
-            AddOption(new Option<string?>("--service-description"));
-            AddOption(new Option<bool>("--delayed-start"));
+            Options.Add(ServiceNameOption);
+            Options.Add(ServiceDisplayNameOption);
+            Options.Add(ServiceDescriptionOption);
+            Options.Add(DelayedStartOption);
         }
+
+        public InstallOptions BindInstallOptions(ParseResult parseResult) => new(
+            parseResult.GetValue(ServiceNameOption),
+            parseResult.GetValue(ServiceDisplayNameOption),
+            parseResult.GetValue(ServiceDescriptionOption),
+            parseResult.GetValue(DelayedStartOption));
     }
 
     public class InstallOptions

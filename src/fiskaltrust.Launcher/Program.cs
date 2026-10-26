@@ -1,39 +1,9 @@
 ﻿using System.CommandLine;
-using System.CommandLine.Parsing;
 using fiskaltrust.Launcher.Commands;
-using System.CommandLine.Builder;
-using System.CommandLine.Hosting;
 using fiskaltrust.Launcher.Extensions;
 using fiskaltrust.Launcher.Helpers;
-using System.CommandLine.NamingConventionBinder;
 
-var runCommand = new RunCommand()
-{
-    Handler = CommandHandler.Create<CommonOptions, RunOptions, IHost>(
-            (commonOptions, runOptions, host) => CommonHandler.HandleAsync<RunOptions, RunServices>(commonOptions, runOptions, host, RunHandler.HandleAsync))
-};
-
-var command = new RootCommand("Launcher for the fiskaltrust.Middleware") {
-    runCommand,
-    new HostCommand() {
-        IsHidden = true,
-        Handler = CommandHandler.Create<fiskaltrust.Launcher.Commands.HostOptions, IHost>(
-            (hostOptions, host) => HostHandler.HandleAsync(hostOptions, host.Services.GetRequiredService<HostServices>()))
-    },
-    new InstallCommand() {
-        Handler = CommandHandler.Create<CommonOptions, InstallOptions, IHost>(
-            (commonOptions, installOptions, host) => CommonHandler.HandleAsync<InstallOptions, InstallServices>(commonOptions, installOptions, host, InstallHandler.HandleAsync))
-    },
-    new UninstallCommand() {
-        Handler = CommandHandler.Create<CommonOptions, UninstallOptions, IHost>(
-            (commonOptions, uninstallOptions, host) => CommonHandler.HandleAsync<UninstallOptions, UninstallServices>(commonOptions, uninstallOptions, host, UninstallHandler.HandleAsync))
-    },
-    new ConfigCommand(),
-    new DoctorCommand() {
-        Handler = CommandHandler.Create<CommonOptions, DoctorOptions, IHost>(
-            (commonOptions, doctorOptions, host) => CommonHandler.HandleAsync<DoctorOptions, DoctorServices>(commonOptions, doctorOptions, host, DoctorHandler.HandleAsync))
-    },
-};
+var runCommand = new RunCommand();
 
 if (!args.Any())
 {
@@ -43,13 +13,53 @@ if (!args.Any())
 var subArguments = new SubArguments(args.SkipWhile(a => a != "--").Skip(1));
 args = args.TakeWhile(a => a != "--").ToArray();
 
-return await new CommandLineBuilder(command)
-  .UseHost(
-    host =>
-      {
-          host.UseCustomHostLifetime();
+runCommand.SetAction(parseResult => RunWithHost(host =>
+    CommonHandler.HandleAsync<RunOptions, RunServices>(runCommand.BindCommonOptions(parseResult), runCommand.BindRunOptions(parseResult), host, RunHandler.HandleAsync)));
 
-          host.ConfigureServices(services => services
+var hostCommand = new HostCommand() { Hidden = true };
+hostCommand.SetAction(parseResult => RunWithHost(host =>
+    HostHandler.HandleAsync(hostCommand.BindHostOptions(parseResult), host.Services.GetRequiredService<HostServices>())));
+
+var installCommand = new InstallCommand();
+installCommand.SetAction(parseResult => RunWithHost(host =>
+    CommonHandler.HandleAsync<InstallOptions, InstallServices>(installCommand.BindCommonOptions(parseResult), installCommand.BindInstallOptions(parseResult), host, InstallHandler.HandleAsync)));
+
+var uninstallCommand = new UninstallCommand();
+uninstallCommand.SetAction(parseResult => RunWithHost(host =>
+    CommonHandler.HandleAsync<UninstallOptions, UninstallServices>(uninstallCommand.BindCommonOptions(parseResult), uninstallCommand.BindUninstallOptions(parseResult), host, UninstallHandler.HandleAsync)));
+
+var doctorCommand = new DoctorCommand();
+doctorCommand.SetAction(parseResult => RunWithHost(host =>
+    CommonHandler.HandleAsync<DoctorOptions, DoctorServices>(doctorCommand.BindCommonOptions(parseResult), doctorCommand.BindDoctorOptions(parseResult), host, DoctorHandler.HandleAsync)));
+
+var rootCommand = new RootCommand("Launcher for the fiskaltrust.Middleware");
+rootCommand.Subcommands.Add(runCommand);
+rootCommand.Subcommands.Add(hostCommand);
+rootCommand.Subcommands.Add(installCommand);
+rootCommand.Subcommands.Add(uninstallCommand);
+rootCommand.Subcommands.Add(new ConfigCommand());
+rootCommand.Subcommands.Add(doctorCommand);
+
+// Response files (@file) and the default process termination handling of System.CommandLine are disabled,
+// as the launcher handles shutdown itself through the host lifetime.
+var parserConfiguration = new ParserConfiguration
+{
+    ResponseFileTokenReplacer = null
+};
+
+var invocationConfiguration = new InvocationConfiguration
+{
+    ProcessTerminationTimeout = null,
+    EnableDefaultExceptionHandler = false
+};
+
+return await rootCommand.Parse(args, parserConfiguration).InvokeAsync(invocationConfiguration);
+
+async Task<int> RunWithHost(Func<IHost, Task<int>> handler)
+{
+    using var host = Host.CreateDefaultBuilder()
+        .UseCustomHostLifetime()
+        .ConfigureServices(services => services
             .Configure<Microsoft.Extensions.Hosting.HostOptions>(opts => opts.ShutdownTimeout = TimeSpan.FromSeconds(45))
             .AddSingleton(_ => subArguments)
             .AddSingleton(_ => new LauncherProcessId(Environment.ProcessId))
@@ -62,10 +72,12 @@ return await new CommandLineBuilder(command)
             .AddSingleton<HostServices>()
             .AddSingleton<InstallServices>()
             .AddSingleton<UninstallServices>()
-            .AddSingleton<DoctorServices>()
-          );
-      })
-  .UseHelp()
-  .UseVersionOption()
-  .Build()
-  .InvokeAsync(args);
+            .AddSingleton<DoctorServices>())
+        .Build();
+
+    await host.StartAsync();
+    var exitCode = await handler(host);
+    await host.StopAsync();
+
+    return exitCode;
+}
