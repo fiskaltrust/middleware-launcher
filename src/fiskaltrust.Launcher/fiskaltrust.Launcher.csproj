@@ -44,8 +44,9 @@
   <ItemGroup>
     <ProjectReference Include="../../../middleware/queue/src/fiskaltrust.Middleware.Queue.Localization.v2/fiskaltrust.Middleware.Queue.Localization.v2.csproj" />
     <ProjectReference Include="../../../middleware/queue/src/fiskaltrust.Middleware.Queue.Localization.QueueEU/fiskaltrust.Middleware.Queue.Localization.Queue.EU.csproj" />
-    <ProjectReference Include="../../../middleware/queue/src/fiskaltrust.Middleware.Queue.SQLite/fiskaltrust.Middleware.Queue.SQLite.csproj" />
+    <!-- <ProjectReference Include="../../../middleware/queue/src/fiskaltrust.Middleware.Queue.SQLite/fiskaltrust.Middleware.Queue.SQLite.csproj" /> -->
     <ProjectReference Include="../../../possystem-api/src/fiskaltrust.Api.PosSystem.Core/fiskaltrust.Api.PosSystem.Core.csproj" />
     <ProjectReference Include="../../../possystem-api/src/fiskaltrust.Api.PosSystem.Web/fiskaltrust.Api.PosSystem.Web.csproj" />
+    <ProjectReference Include="../../../possystem-api/src/fiskaltrust.Api.PosSystem.Local/fiskaltrust.Api.PosSystem.Local.csproj" />
   </ItemGroup>
 </Project>

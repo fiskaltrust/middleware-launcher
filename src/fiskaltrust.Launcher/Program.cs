@@ -16,6 +16,11 @@ args = args.TakeWhile(a => a != "--").ToArray();
 runCommand.SetAction(parseResult => RunWithHost(host =>
     CommonHandler.HandleAsync<RunOptions, RunServices>(runCommand.BindCommonOptions(parseResult), runCommand.BindRunOptions(parseResult), host, RunHandler.HandleAsync)));
 
+var runMonolithicCommand = new RunMonolithicCommand();
+runMonolithicCommand.SetAction(parseResult => RunWithHost(host =>
+    CommonHandler.HandleAsync<RunMonolithicOptions, RunServices>(runMonolithicCommand.BindCommonOptions(parseResult), runMonolithicCommand.BindRunOptions(parseResult), host, RunMonolithicHandler.HandleAsync)));
+
+
 var hostCommand = new HostCommand() { Hidden = true };
 hostCommand.SetAction(parseResult => RunWithHost(host =>
     HostHandler.HandleAsync(hostCommand.BindHostOptions(parseResult), host.Services.GetRequiredService<HostServices>())));

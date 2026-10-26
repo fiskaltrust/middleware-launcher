@@ -29,6 +29,9 @@ namespace fiskaltrust.Launcher.Commands
             DefaultValueFactory = _ => Paths.LegacyConfigurationFileName
         };
 
+        public ConfigSetCommand SetCommand { get; } = new();
+        public ConfigGetCommand GetCommand { get; } = new();
+
         public ConfigCommand() : base("config")
         {
             Options.Add(new Option<string?>("--launcher-version"));
@@ -45,31 +48,41 @@ namespace fiskaltrust.Launcher.Commands
             Options.Add(LauncherConfigurationFileOption);
             Options.Add(LegacyConfigurationFileOption);
 
-            var setCommand = new ConfigSetCommand();
-            setCommand.SetAction(parseResult => ConfigSetHandler.HandleAsync(
-                new ConfigSetOptions(
-                    setCommand.BindLauncherConfiguration(parseResult),
-                    parseResult.GetValue(LauncherConfigurationFileOption)!)));
-            Subcommands.Add(setCommand);
+            SetCommand.SetAction(parseResult => ConfigSetHandler.HandleAsync(BindSetOptions(parseResult)));
+            Subcommands.Add(SetCommand);
 
-            var getCommand = new ConfigGetCommand();
-            getCommand.SetAction(parseResult => ConfigGetHandler.HandleAsync(
-                new ConfigGetOptions
-                {
-                    AccessToken = parseResult.GetValue(getCommand.AccessTokenOption),
-                    CashBoxConfigurationFile = parseResult.GetValue(getCommand.CashboxConfigurationFileOption),
-                    LauncherConfigurationFile = parseResult.GetValue(LauncherConfigurationFileOption),
-                    LegacyConfigurationFile = parseResult.GetValue(LegacyConfigurationFileOption),
-                }));
-            Subcommands.Add(getCommand);
+            GetCommand.SetAction(parseResult => ConfigGetHandler.HandleAsync(BindGetOptions(parseResult)));
+            Subcommands.Add(GetCommand);
         }
+
+        public ConfigSetOptions BindSetOptions(ParseResult parseResult) => new(
+            SetCommand.BindLauncherConfiguration(parseResult),
+            parseResult.GetValue(LauncherConfigurationFileOption)!);
+
+        public ConfigGetOptions BindGetOptions(ParseResult parseResult) => new()
+        {
+            AccessToken = parseResult.GetValue(GetCommand.AccessTokenOption),
+            CashBoxConfigurationFile = parseResult.GetValue(GetCommand.CashboxConfigurationFileOption),
+            LauncherConfigurationFile = parseResult.GetValue(LauncherConfigurationFileOption),
+            LegacyConfigurationFile = parseResult.GetValue(LegacyConfigurationFileOption),
+        };
     }
 
     public class ConfigSetCommand : RunCommand
     {
         public Option<SemanticVersioning.Range?> LauncherVersionOption { get; } = new("--launcher-version")
         {
-            CustomParser = arg => SemanticVersioning.Range.Parse(arg.Tokens.Single().Value)
+            CustomParser = result =>
+            {
+                var value = result.Tokens.Single().Value;
+                if (SemanticVersioning.Range.TryParse(value, out var range))
+                {
+                    return range;
+                }
+
+                result.AddError($"Cannot parse argument '{value}' for option '--launcher-version' as a version range.");
+                return null;
+            }
         };
 
         public ConfigSetCommand() : base("set", false)

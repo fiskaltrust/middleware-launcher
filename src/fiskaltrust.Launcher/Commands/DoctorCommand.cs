@@ -33,7 +33,6 @@ namespace fiskaltrust.Launcher.Commands
         // not already defined by the run command are accepted here, but ignored, so that parsing does not fail.
         public Option<string?> LauncherConfigurationOption { get; } = new("--launcher-configuration") { Hidden = true };
         public Option<string?> LauncherServiceUriOption { get; } = new("--launcher-service-uri") { Hidden = true };
-        public Option<bool> UseMonolithicLauncherOption { get; } = new("--use-monolithic-launcher") { Hidden = true };
         public Option<string?> LauncherVersionOption { get; } = new("--launcher-version") { Hidden = true };
 
         public DoctorCommand(string name = "doctor") : base(name)
@@ -43,7 +42,6 @@ namespace fiskaltrust.Launcher.Commands
 
             Options.Add(LauncherConfigurationOption);
             Options.Add(LauncherServiceUriOption);
-            Options.Add(UseMonolithicLauncherOption);
             Options.Add(LauncherVersionOption);
         }
 

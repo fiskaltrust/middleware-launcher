@@ -9,9 +9,7 @@ using fiskaltrust.Launcher.Extensions;
 using fiskaltrust.Launcher.Helpers;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using fiskaltrust.Launcher.Common.Extensions;
-using Microsoft.Extensions.Logging;
-using ILogger = Microsoft.Extensions.Logging.ILogger;
-using LoggerExtensions = fiskaltrust.Launcher.Common.Extensions.LoggerExtensions;
+using fiskaltrust.Launcher.Commands.Helpers;
 
 
 namespace fiskaltrust.Launcher.Commands
@@ -22,10 +20,10 @@ namespace fiskaltrust.Launcher.Commands
         public Option<bool> UseOfflineOption { get; } = new("--use-offline");
         public Option<string?> ServiceFolderOption { get; } = new("--service-folder");
         public Option<string?> LauncherDataFolderOption { get; } = new("--launcher-data-folder");
-        public Option<Uri?> ConfigurationUrlOption { get; } = new("--configuration-url");
-        public Option<Uri?> PackagesUrlOption { get; } = new("--packages-url");
+        public Option<Uri?> ConfigurationUrlOption { get; } = new("--configuration-url") { CustomParser = ParsingHelper.Uri };
+        public Option<Uri?> PackagesUrlOption { get; } = new("--packages-url") { CustomParser = ParsingHelper.Uri };
         public Option<string?> PackageCacheOption { get; } = new("--package-cache");
-        public Option<Uri?> HelipadUrlOption { get; } = new("--helipad-url");
+        public Option<Uri?> HelipadUrlOption { get; } = new("--helipad-url") { CustomParser = ParsingHelper.Uri };
         public Option<int?> DownloadTimeoutSecOption { get; } = new("--download-timeout-sec");
         public Option<int?> DownloadRetryOption { get; } = new("--download-retry");
         public Option<bool> SslValidationOption { get; } = new("--ssl-validation");
