@@ -1,15 +1,13 @@
 using System.CommandLine;
 using fiskaltrust.Launcher.Common.Configuration;
-using fiskaltrust.Launcher.ProcessHost;
-using fiskaltrust.Launcher.Services;
 using Serilog;
-using ProtoBuf.Grpc.Server;
-using fiskaltrust.Launcher.Download;
-using fiskaltrust.Launcher.Extensions;
-using fiskaltrust.Launcher.Helpers;
-using Microsoft.AspNetCore.Server.Kestrel.Core;
 using fiskaltrust.Launcher.Common.Extensions;
 using fiskaltrust.Launcher.Commands.Helpers;
+using fiskaltrust.Launcher.Constants;
+using fiskaltrust.Launcher.Middleware.Helipad;
+using fiskaltrust.Launcher.Middleware;
+using Microsoft.Extensions.Hosting.WindowsServices;
+
 
 
 namespace fiskaltrust.Launcher.Commands
@@ -35,12 +33,6 @@ namespace fiskaltrust.Launcher.Commands
         public Option<string?> TlsCertificatePasswordOption { get; } = new("--tls-certificate-password");
         public Option<bool> UseHttpSysBindingOption { get; } = new("--use-http-sys-binding");
         public Option<bool> UseLegacyDataProtectionOption { get; } = new("--use-legacy-data-protection");
-#if DEBUG
-        public Option<string?> DebugPlebeiansOption { get; } = new("--debug-plebeians")
-        {
-            Description = "Comma-separated list of package names and/or package ids of plebeians to start with --debugging so they wait for a debugger to attach. Pass \"*\" to debug all plebeians. (DEBUG builds only)"
-        };
-#endif
 
         public RunMonolithicCommand(string name = "run-monolithic", bool addCliOnlyParameters = true) : base(name, addCliOnlyParameters)
         {
@@ -63,9 +55,6 @@ namespace fiskaltrust.Launcher.Commands
             Options.Add(TlsCertificatePasswordOption);
             Options.Add(UseHttpSysBindingOption);
             Options.Add(UseLegacyDataProtectionOption);
-#if DEBUG
-            Options.Add(DebugPlebeiansOption);
-#endif
         }
 
         public override LauncherConfiguration BindLauncherConfiguration(ParseResult parseResult)
@@ -106,63 +95,46 @@ namespace fiskaltrust.Launcher.Commands
     {
         public static async Task<int> HandleAsync(CommonOptions commonOptions, CommonProperties commonProperties, RunMonolithicOptions runOptions, RunServices runServices)
         {
-            var logger = Serilog.Log.Logger.ToDotnetLogger();
+            var logger = Log.Logger.ToDotnetLogger();
 
-            var builder = WebApplication.CreateBuilder();
+            StartupLogging(commonProperties, logger);
 
-            builder.Host
+            var builder = Host.CreateDefaultBuilder()
                 .UseSerilog()
                 .ConfigureServices((_, services) =>
                 {
                     services.Configure<Microsoft.Extensions.Hosting.HostOptions>(opts => opts.ShutdownTimeout = TimeSpan.FromSeconds(30));
                     services.AddSingleton(_ => commonProperties.LauncherConfiguration);
-                    services.AddSingleton(_ => runServices.Lifetime);
+
                     services.AddSingleton(_ => commonProperties.CashboxConfiguration);
-                    services.AddSingleton(_ => new Dictionary<Guid, IProcessHostMonarch>());
-                    services.AddSingleton<PackageDownloader>();
-                    services.AddHostedService<ProcessHostMonarcStartup>();
-                    services.AddSingleton(_ => Log.Logger);
-                    services.AddSingleton(_ => runServices.LauncherExecutablePath);
+
+                    // The host starts the hosted services in the order they are registered and does not start the next one if a start fails:
+                    // packages, then the Helipad uploader, then the PosSystem API.
+                    services.AddMiddlewareProvider();
+                    services.AddHelipadUploader(commonProperties.LauncherConfiguration, commonProperties.CashboxConfiguration);
+                    services.AddSingleton<PosSystemApiProvider>();
+                    services.AddHostedService(sp => sp.GetRequiredService<PosSystemApiProvider>());
+
                 });
 
-            //Configure Kestrel for ProcessHostService
-            if (OperatingSystem.IsWindows())
-            {
-                builder.WebHost.UseKestrel(serverOptions =>
-                {
-                    serverOptions.ListenNamedPipe(commonProperties.LauncherConfiguration.LauncherServiceUri!, listenOptions =>
-                    {
-                        listenOptions.Protocols = HttpProtocols.Http2;
-                    });
-                });
-            }
-            else
-            {
-                builder.WebHost.UseKestrel(serverOptions =>
-                {
-                    serverOptions.ListenUnixSocket(commonProperties.LauncherConfiguration.LauncherServiceUri!, listenOptions =>
-                    {
-                        listenOptions.Protocols = HttpProtocols.Http2;
-                    });
-                });
-            }
-
-            builder.Services.AddCodeFirstGrpc();
-
-            var app = builder.Build();
-
-            app.UseRouting();
-#pragma warning disable ASP0014
-            app.UseEndpoints(endpoints => endpoints.MapGrpcService<ProcessHostService>());
-#pragma warning restore ASP0014
-
-            await runServices.SelfUpdater.PrepareSelfUpdate(logger, commonProperties.LauncherConfiguration, app.Services.GetRequiredService<PackageDownloader>());
+            using var host = builder.Build();
 
             try
             {
-                await app.RunAsync(runServices.Lifetime.ApplicationLifetime.ApplicationStopping);
+                var stopping = runServices.Lifetime.ApplicationLifetime.ApplicationStopping;
 
-                await runServices.SelfUpdater.StartSelfUpdate(logger, commonProperties.LauncherConfiguration, commonOptions.LauncherConfigurationFile);
+                await host.StartAsync(stopping);
+
+                logger.StartedAllPackages();
+                if (!WindowsServiceHelpers.IsWindowsService())
+                {
+                    logger.PressCtrlCToExit();
+                }
+                runServices.Lifetime.ServiceStartupCompleted();
+
+                // This stops the hosted services once the shutdown is requested, so the host must not be stopped again afterwards.
+                await host.WaitForShutdownAsync(stopping);
+                return 0;
             }
             catch (Exception e)
             {
@@ -173,8 +145,18 @@ namespace fiskaltrust.Launcher.Commands
             {
                 Log.CloseAndFlush();
             }
+        }
 
-            return 0;
+        private static void StartupLogging(CommonProperties commonProperties, Microsoft.Extensions.Logging.ILogger logger)
+        {
+            logger.LauncherVersionInfo(Common.Constants.Version.CurrentVersion?.ToString());
+            logger.OsInfo(Environment.OSVersion.VersionString, Environment.Is64BitOperatingSystem ? "64Bit" : "32Bit");
+            if (OperatingSystem.IsWindows())
+            {
+                logger.AdminUserInfo(Runtime.IsAdministrator!.ToString()!);
+            }
+            logger.CwdInfo(Path.GetFullPath("./"));
+            logger.CashboxIdInfo(commonProperties.LauncherConfiguration.CashboxId?.ToString() ?? string.Empty);
         }
     }
 }

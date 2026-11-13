@@ -39,6 +39,7 @@ doctorCommand.SetAction(parseResult => RunWithHost(host =>
 
 var rootCommand = new RootCommand("Launcher for the fiskaltrust.Middleware");
 rootCommand.Subcommands.Add(runCommand);
+rootCommand.Subcommands.Add(runMonolithicCommand);
 rootCommand.Subcommands.Add(hostCommand);
 rootCommand.Subcommands.Add(installCommand);
 rootCommand.Subcommands.Add(uninstallCommand);

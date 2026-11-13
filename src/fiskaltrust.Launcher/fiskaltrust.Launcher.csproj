@@ -15,10 +15,12 @@
   <ItemGroup>
     <PackageReference Include="CoreWCF.Http" Version="1.9.1" />
     <PackageReference Include="CoreWCF.NetTcp" Version="1.9.1" />
-    <PackageReference Include="fiskaltrust.interface" Version="1.3.55-rc2" />
+    <PackageReference Include="fiskaltrust.interface" Version="1.3.79-rc1-26216-90828" />
     <PackageReference Include="fiskaltrust.Middleware.Abstractions" Version="1.3.3" />
 
     <PackageReference Include="fiskaltrust.Middleware.Interface.Client.Soap" Version="1.3.70" />
+    <!-- The Soap client pulls in NetTcp 4.x, while the middleware projects (QueueES/QueueEU) use Primitives/Http 8.x. Mixed versions make the net.tcp binding fail with a MissingMethodException. -->
+    <PackageReference Include="System.ServiceModel.NetTcp" Version="8.1.0" />
     <PackageReference Include="fiskaltrust.storage.serialization" Version="1.3.47" />
     <PackageReference Include="fiskaltrust.Middleware.Interface.Client.Grpc" Version="1.3.55-rc2" />
     <PackageReference Include="fiskaltrust.Middleware.Interface.Client.Http" Version="1.3.55-rc2" />
@@ -41,12 +43,32 @@
     <ProjectReference Include="../fiskaltrust.Launcher.Common/fiskaltrust.Launcher.Common.csproj" PrivateAssets="all" />
   </ItemGroup>
 
-  <ItemGroup>
-    <ProjectReference Include="../../../middleware/queue/src/fiskaltrust.Middleware.Queue.Localization.v2/fiskaltrust.Middleware.Queue.Localization.v2.csproj" />
-    <ProjectReference Include="../../../middleware/queue/src/fiskaltrust.Middleware.Queue.Localization.QueueEU/fiskaltrust.Middleware.Queue.Localization.Queue.EU.csproj" />
-    <ProjectReference Include="../../../middleware/queue/src/fiskaltrust.Middleware.Queue.SQLite/fiskaltrust.Middleware.Queue.SQLite.csproj" />
-    <ProjectReference Include="../../../possystem-api/src/fiskaltrust.Api.PosSystem.Core/fiskaltrust.Api.PosSystem.Core.csproj" />
-    <ProjectReference Include="../../../possystem-api/src/fiskaltrust.Api.PosSystem.Web/fiskaltrust.Api.PosSystem.Web.csproj" />
-    <ProjectReference Include="../../../possystem-api/src/fiskaltrust.Api.PosSystem.Local/fiskaltrust.Api.PosSystem.Local.csproj" />
+  <!--
+    Packages that the monolithic launcher (run-monolithic) hosts in-process. They are referenced as projects
+    (instead of being downloaded as packages like in the run command) and mapped by package name in
+    Middleware/MiddlewarePackages.cs.
+  -->
+  <ItemGroup Label="Monolithic: queues">
+    <ProjectReference Include="../../middleware/queue/src/fiskaltrust.Middleware.Localization.v2/fiskaltrust.Middleware.Localization.v2.csproj" />
+    <ProjectReference Include="../../middleware/queue/src/fiskaltrust.Middleware.Localization.QueueEU/fiskaltrust.Middleware.Localization.QueueEU.csproj" />
+    <ProjectReference Include="../../middleware/queue/src/fiskaltrust.Middleware.Localization.QueuePL/fiskaltrust.Middleware.Localization.QueuePL.csproj" />
+    <ProjectReference Include="../../middleware/queue/src/fiskaltrust.Middleware.Queue.SQLite/fiskaltrust.Middleware.Queue.SQLite.csproj" />
+    <ProjectReference Include="../../middleware/queue/src/fiskaltrust.Middleware.Storage.SQLite/fiskaltrust.Middleware.Storage.SQLite.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Label="Monolithic: signature creation devices">
+    <ProjectReference Include="../../middleware/scu-de/src/fiskaltrust.Middleware.SCU.DE.Swissbit/fiskaltrust.Middleware.SCU.DE.Swissbit.csproj" />
+    <ProjectReference Include="../../middleware/scu-de/src/fiskaltrust.Middleware.SCU.DE.SwissbitCloudV2/fiskaltrust.Middleware.SCU.DE.SwissbitCloudV2.csproj" />
+    <ProjectReference Include="../../middleware/scu-de/src/fiskaltrust.Middleware.SCU.DE.FiskalyCertified/fiskaltrust.Middleware.SCU.DE.FiskalyCertified.csproj" />
+    <ProjectReference Include="../../middleware/scu-it/src/fiskaltrust.Middleware.SCU.IT.CustomRTServer/fiskaltrust.Middleware.SCU.IT.CustomRTServer.csproj" />
+    <ProjectReference Include="../../middleware/scu-it/src/fiskaltrust.Middleware.SCU.IT.CustomRTPrinter/fiskaltrust.Middleware.SCU.IT.CustomRTPrinter.csproj" />
+    <ProjectReference Include="../../middleware/scu-it/src/fiskaltrust.Middleware.SCU.IT.EpsonRTPrinter/fiskaltrust.Middleware.SCU.IT.EpsonRTPrinter.csproj" />
+    <ProjectReference Include="../../middleware/scu-it/src/fiskaltrust.Middleware.SCU.IT.EpsonRTServer/fiskaltrust.Middleware.SCU.IT.EpsonRTServer.csproj" />
+    <ProjectReference Include="../../middleware/scu-pl/src/fiskaltrust.Middleware.SCU.PL.PosNet/fiskaltrust.Middleware.SCU.PL.PosNet.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Label="Monolithic: PosSystem API">
+    <ProjectReference Include="../../possystem-api/src/fiskaltrust.Api.PosSystem.Core/fiskaltrust.Api.PosSystem.Core.csproj" />
+    <ProjectReference Include="../../possystem-api/src/fiskaltrust.Api.PosSystem.Local/fiskaltrust.Api.PosSystem.Local.csproj" />
   </ItemGroup>
 </Project>
