@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using fiskaltrust.Api.PosSystem.Core.Interfaces;
+using Microsoft.Extensions.Options;
 
 namespace fiskaltrust.Launcher.Middleware.LocalPosSystemApi
 {
@@ -9,18 +10,18 @@ namespace fiskaltrust.Launcher.Middleware.LocalPosSystemApi
     /// </summary>
     public class LocalMiddlewareConfigurationService : IMiddlewareConfigurationService
     {
-        private readonly LocalPosSystemApiConfiguration _configuration;
+        private readonly PosSystemApiCoreLocalOptions _options;
 
-        public LocalMiddlewareConfigurationService(LocalPosSystemApiConfiguration configuration)
+        public LocalMiddlewareConfigurationService(IOptions<PosSystemApiCoreLocalOptions> options)
         {
-            _configuration = configuration;
+            _options = options.Value;
         }
 
         public Task<string?> GetConfiguration(Guid cashboxId, string accessToken, bool download = false)
         {
-            if (cashboxId == _configuration.CashBoxId && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(accessToken), Encoding.UTF8.GetBytes(_configuration.AccessToken)))
+            if (cashboxId == _options.CashBoxId && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(accessToken), Encoding.UTF8.GetBytes(_options.AccessToken)))
             {
-                return Task.FromResult<string?>(_configuration.Configuration);
+                return Task.FromResult<string?>(_options.Configuration);
             }
 
             return Task.FromResult<string?>(null);

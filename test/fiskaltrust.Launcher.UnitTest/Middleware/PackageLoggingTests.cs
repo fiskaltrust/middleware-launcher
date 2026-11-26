@@ -220,8 +220,8 @@ namespace fiskaltrust.Launcher.UnitTest.Middleware
             var clientProvider = new Mock<IMiddlewareClientProvider>();
             clientProvider.Setup(p => p.Client).Returns(Mock.Of<IMiddlewareClient>());
             var provider = new PosSystemApiProvider(
-                launcher,
                 cashBox,
+                new PackageServiceProviderFactory(launcher, cashBox.Serialize()),
                 clientProvider.Object);
 
             await provider.StartAsync(CancellationToken.None);

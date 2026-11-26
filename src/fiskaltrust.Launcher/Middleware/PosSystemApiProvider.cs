@@ -25,6 +25,7 @@ public class PosSystemApiProvider : IHostedService
 {
     private readonly LauncherConfiguration _launcherConfiguration;
     private readonly ftCashBoxConfiguration _cashBoxConfiguration;
+    private readonly PackageServiceProviderFactory _packages;
     private readonly ILogger _logger;
     private readonly ILoggerFactory _loggerFactory;
 
@@ -32,32 +33,26 @@ public class PosSystemApiProvider : IHostedService
 
     private WebApplication? _app;
 
-    public PosSystemApiProvider(LauncherConfiguration launcherConfiguration, ftCashBoxConfiguration cashBoxConfiguration, IMiddlewareClientProvider middlewareClientProvider)
+    public PosSystemApiProvider(ftCashBoxConfiguration cashBoxConfiguration, PackageServiceProviderFactory packages, IMiddlewareClientProvider middlewareClientProvider)
     {
         _loggerFactory = PackageLogging.CreateFactory(MiddlewarePackages.PosSystemApi);
         _logger = _loggerFactory.CreateLogger<PosSystemApiProvider>();
-        _launcherConfiguration = launcherConfiguration;
         _cashBoxConfiguration = cashBoxConfiguration;
+        _packages = packages;
 
         _middlewareClientProvider = middlewareClientProvider;
     }
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        var configuration = LocalPosSystemApiConfiguration.FromConfiguration(_launcherConfiguration, _cashBoxConfiguration);
+        var helper = GetHelper(_cashBoxConfiguration);
 
         var builder = WebApplication.CreateBuilder();
 
-        builder.Services.AddSingleton(configuration);
-        builder.Services.AddOptions<PosSystemApiCoreOptions>()
-            .Configure(options =>
-            {
-                options.Sandbox = configuration.Sandbox;
-                options.LauncherEnvironment = LauncherEnvironments.Local;
-                options.MessageBusUri = configuration.MessageBusUri;
-            })
-            .ValidateDataAnnotations()
-            .ValidateOnStart();
+        // The settings are resolved from the configuration of the helper, which is the same the helper itself would get.
+        builder.Configuration.AddInMemoryCollection(_packages.ProcessConfiguration(helper)
+            .Select(entry => new KeyValuePair<string, string?>(entry.Key, entry.Value?.ToString())));
+        builder.Services.AddLocalPosSystemApiOptions(helper.Id);
 
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddProblemDetails();
@@ -65,7 +60,7 @@ public class PosSystemApiProvider : IHostedService
         builder.Services.Configure<Microsoft.Extensions.Hosting.HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromSeconds(45));
         builder.Services.AddEndpointsApiExplorer();
 
-        builder.Services.AddHttpClient<CloudClient>().AddTypedClient((httpClient, _) => new CloudClient(httpClient, configuration.PosSystemApiCloudUri.ToString()));
+        builder.Services.AddHttpClient<CloudClient>().AddTypedClient((httpClient, sp) => new CloudClient(httpClient, sp.GetRequiredService<IOptions<PosSystemApiCoreLocalOptions>>().Value.PosSystemApiCloudUri.ToString()));
         builder.Services.AddSingleton(_loggerFactory);
         builder.Services.AddSingleton(typeof(ILogger<>), typeof(Logger<>));
 
@@ -79,12 +74,16 @@ public class PosSystemApiProvider : IHostedService
         builder.Services.AddSingleton<IMiddlewareConfigurationService, LocalMiddlewareConfigurationService>();
         builder.Services.AddSingleton(_middlewareClientProvider.Client);
         builder.Services.AddScoped<IInStoreAppService, InStoreAppService>();
-        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(configuration.DatabasePath)!);
-        builder.Services.AddSingleton<IStorageFactory>(_ => new StorageFactory(_loggerFactory, configuration.DatabasePath));
+        builder.Services.AddSingleton<IStorageFactory>(sp =>
+        {
+            var databasePath = sp.GetRequiredService<IOptions<PosSystemApiCoreLocalOptions>>().Value.DatabasePath;
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(databasePath)!);
+            return new StorageFactory(_loggerFactory, databasePath);
+        });
 
         _app = builder.Build();
 
-        var helperUri = configuration.LocalPosSystemApiHelperUrl;
+        var helperUri = new Uri(_app.Services.GetRequiredService<IOptions<PosSystemApiCoreLocalOptions>>().Value.LocalPosSystemApiHelperUrl);
         _app.Urls.Add($"{helperUri.Scheme}://{helperUri.Host}:{helperUri.Port}");
         _app.UseCors("AllowSpecificOrigin");
 
@@ -131,7 +130,7 @@ public class PosSystemApiProvider : IHostedService
         {
             await _app.StartAsync(cancellationToken);
 
-            _logger.LogInformation("The local PosSystem API is running on {Url}.", configuration.LocalPosSystemApiHelperUrl);
+            _logger.LogInformation("The local PosSystem API is running on {Url}.", helperUri);
         }
         catch (Exception e) when (!cancellationToken.IsCancellationRequested)
         {
@@ -148,6 +147,17 @@ public class PosSystemApiProvider : IHostedService
             await _app.DisposeAsync();
             _app = null;
         }
+    }
+
+    private static PackageConfiguration GetHelper(ftCashBoxConfiguration cashBoxConfiguration)
+    {
+        var helpers = cashBoxConfiguration.helpers?.Where(h => h.Package == MiddlewarePackages.LocalPosSystemApiHelper).ToList() ?? [];
+        return helpers.Count switch
+        {
+            1 => helpers[0],
+            0 => throw new InvalidOperationException($"The cashbox contains no {MiddlewarePackages.LocalPosSystemApiHelper} helper, which defines where the PosSystem API is served. Add it to the cashbox."),
+            _ => throw new InvalidOperationException($"Multiple {MiddlewarePackages.LocalPosSystemApiHelper} helpers found in the cashbox. Only one helper per cashbox is allowed."),
+        };
     }
 
     private static Task<IResult> Forward(HttpContext context, CloudClient cloudClient) => cloudClient.ForwardAsync(context);
