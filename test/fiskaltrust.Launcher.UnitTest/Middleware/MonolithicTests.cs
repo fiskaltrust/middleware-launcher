@@ -1,11 +1,8 @@
-using fiskaltrust.ifPOS.v1.de;
 using fiskaltrust.Launcher.Common.Configuration;
 using fiskaltrust.Launcher.Middleware;
 using fiskaltrust.Launcher.Middleware.LocalPosSystemApi;
-using fiskaltrust.Middleware.Abstractions;
 using fiskaltrust.storage.serialization.V0;
 using FluentAssertions;
-using Moq;
 
 namespace fiskaltrust.Launcher.UnitTest.Middleware
 {
@@ -104,87 +101,6 @@ namespace fiskaltrust.Launcher.UnitTest.Middleware
             var act = () => LocalPosSystemApiConfiguration.FromConfiguration(Launcher(), cashBox);
 
             act.Should().Throw<InvalidOperationException>().WithMessage("*one queue*");
-        }
-    }
-
-    public class InProcessScuRegistryTests
-    {
-        [Fact]
-        public void TryGet_RegisteredUrl_ShouldReturnScu()
-        {
-            var registry = new InProcessScuRegistry();
-            var scu = new Mock<IDESSCD>().Object;
-            registry.Add(["grpc://localhost:1000", "rest://localhost:1001/scu"], scu);
-            registry.Add(["grpc://localhost:2000"], new Mock<IDESSCD>().Object);
-
-            registry.TryGet<IDESSCD>("grpc://localhost:1000", out var found).Should().BeTrue();
-            found.Should().BeSameAs(scu);
-        }
-
-        [Fact]
-        public void TryGet_UnknownUrlWithSingleScuOfType_ShouldFallBackToIt()
-        {
-            var registry = new InProcessScuRegistry();
-            var scu = new Mock<IDESSCD>().Object;
-            registry.Add(["grpc://localhost:1000"], scu);
-
-            registry.TryGet<IDESSCD>("grpc://localhost:9999", out var found).Should().BeTrue();
-            found.Should().BeSameAs(scu);
-        }
-
-        [Fact]
-        public void TryGet_UnknownUrlWithMultipleScusOfType_ShouldNotGuess()
-        {
-            var registry = new InProcessScuRegistry();
-            registry.Add(["grpc://localhost:1000"], new Mock<IDESSCD>().Object);
-            registry.Add(["grpc://localhost:2000"], new Mock<IDESSCD>().Object);
-
-            registry.TryGet<IDESSCD>("grpc://localhost:9999", out _).Should().BeFalse();
-        }
-
-        [Fact]
-        public void TryGet_WrongType_ShouldNotMatch()
-        {
-            var registry = new InProcessScuRegistry();
-            registry.Add(["grpc://localhost:1000"], new Mock<IDESSCD>().Object);
-
-            registry.TryGet<fiskaltrust.ifPOS.v1.it.IITSSCD>("grpc://localhost:1000", out _).Should().BeFalse();
-        }
-    }
-
-    public class InProcessScuClientFactoryTests
-    {
-        private static ClientConfiguration Config(string url) => new() { Url = url, UrlType = "grpc" };
-
-        [Fact]
-        public void CreateClient_RegisteredScu_ShouldReturnItWithoutUsingTheFallback()
-        {
-            var registry = new InProcessScuRegistry();
-            var scu = new Mock<IDESSCD>().Object;
-            registry.Add(["grpc://localhost:1000"], scu);
-            var fallback = new Mock<IClientFactory<IDESSCD>>(MockBehavior.Strict);
-
-            new InProcessScuClientFactory<IDESSCD>(registry, fallback.Object).CreateClient(Config("grpc://localhost:1000")).Should().BeSameAs(scu);
-        }
-
-        [Fact]
-        public void CreateClient_NoRegisteredScu_ShouldUseTheFallbackAndWarn()
-        {
-            var fallbackClient = new Mock<IDESSCD>().Object;
-            var fallback = new Mock<IClientFactory<IDESSCD>>();
-            fallback.Setup(f => f.CreateClient(It.IsAny<ClientConfiguration>())).Returns(fallbackClient);
-            var logger = new Mock<Microsoft.Extensions.Logging.ILogger>();
-            logger.Setup(l => l.IsEnabled(It.IsAny<Microsoft.Extensions.Logging.LogLevel>())).Returns(true);
-
-            var client = new InProcessScuClientFactory<IDESSCD>(new InProcessScuRegistry(), fallback.Object, logger.Object).CreateClient(Config("net.tcp://localhost:1/scu"));
-
-            client.Should().BeSameAs(fallbackClient);
-            logger.Verify(l => l.Log(
-                Microsoft.Extensions.Logging.LogLevel.Warning,
-                It.IsAny<Microsoft.Extensions.Logging.EventId>(),
-                It.Is<It.IsAnyType>((state, _) => state.ToString()!.Contains("net.tcp://localhost:1/scu")),
-                It.IsAny<Exception?>(),
-                It.IsAny<Func<It.IsAnyType, Exception?, string>>()), Times.Once);
         }
     }
 

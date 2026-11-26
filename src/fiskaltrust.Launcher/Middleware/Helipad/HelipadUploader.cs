@@ -1,6 +1,8 @@
 using System.Text.Json;
 using fiskaltrust.Api.PosSystem.Core.Interfaces;
 using fiskaltrust.Api.PosSystem.Core.Models;
+using fiskaltrust.Launcher.Common.Configuration;
+using fiskaltrust.storage.serialization.V0;
 
 namespace fiskaltrust.Launcher.Middleware.Helipad
 {
@@ -39,21 +41,25 @@ namespace fiskaltrust.Launcher.Middleware.Helipad
             ("SignaturCreationUnitFRList", "signaturcreationunitfr"),
         ];
 
-        private static readonly MiddlewareRequestOptions RequestOptions = new();
-
         private readonly IMiddlewareClientProvider _middleware;
         private readonly IHelipadService _helipadService;
         private readonly HelipadHelperConfiguration _configuration;
+        private readonly MiddlewareRequestOptions _requestOptions;
         private readonly ILogger _logger;
         private bool _useV2;
 
         /// <param name="middleware">Gives access to the client of the queue to read from. The client is read when the uploader is started, as the host constructs all hosted services before it starts the first one, and the client only exists once the middleware is started.</param>
-        public HelipadUploader(IMiddlewareClientProvider middleware, IHelipadService helipadService, HelipadHelperConfiguration configuration, ILogger logger)
+        /// <param name="launcherConfiguration">Provides the cashbox id and the access token the requests to the middleware are made with.</param>
+        public HelipadUploader(IMiddlewareClientProvider middleware, IHelipadService helipadService, HelipadHelperConfiguration configuration, LauncherConfiguration launcherConfiguration, ILogger logger)
         {
             _middleware = middleware;
             _helipadService = helipadService;
             _configuration = configuration;
             _logger = logger;
+
+            // Only the cashbox id and the access token are read from the options by the clients; the country code and the cashbox
+            // configuration only decide how the http client routes to the v0 / v1 / v2 endpoints, which the in-process client does not do.
+            _requestOptions = new MiddlewareRequestOptions(new ValidatedCredentials(launcherConfiguration.CashboxId!.Value, launcherConfiguration.AccessToken!, new ftCashBoxConfiguration(), string.Empty));
         }
 
         /// <summary>
@@ -175,7 +181,7 @@ namespace fiskaltrust.Launcher.Middleware.Helipad
         {
             var pointer = await _helipadService.GetPointerAsync(entity.Value, cancellationToken);
 
-            var data = await ReadJournalAsync(entity.Key, pointer + 1, -recordCount);
+            var data = await ReadJournalAsync(entity.Key, pointer + 1, -recordCount, cancellationToken);
 
             if (data.Length == 0)
             {
@@ -190,7 +196,7 @@ namespace fiskaltrust.Launcher.Middleware.Helipad
 
         private async Task UploadConfigurationEntitiesAsync(CancellationToken cancellationToken)
         {
-            var data = await ReadJournalAsync(ConfigurationJournalType, 0, 0);
+            var data = await ReadJournalAsync(ConfigurationJournalType, 0, 0, cancellationToken);
 
             if (data.Length == 0)
             {
@@ -228,7 +234,7 @@ namespace fiskaltrust.Launcher.Middleware.Helipad
             string? v1Error = null;
             if (!_useV2)
             {
-                var (response, error) = await middleware.EchoAsync(RequestOptions, new ifPOS.v1.EchoRequest { Message = EchoMessage });
+                var (response, error) = await middleware.EchoAsync(_requestOptions, new ifPOS.v1.EchoRequest { Message = EchoMessage });
                 if (error is null && response is not null)
                 {
                     return;
@@ -237,7 +243,7 @@ namespace fiskaltrust.Launcher.Middleware.Helipad
                 v1Error = error ?? "Sending echo to middleware returned null.";
             }
 
-            var (responseV2, errorV2) = await middleware.EchoV2Async(RequestOptions, new ifPOS.v2.EchoRequest { Message = EchoMessage });
+            var (responseV2, errorV2) = await middleware.EchoV2Async(_requestOptions, new ifPOS.v2.EchoRequest { Message = EchoMessage });
             if (errorV2 is null && responseV2 is not null)
             {
                 _useV2 = true;
@@ -248,20 +254,30 @@ namespace fiskaltrust.Launcher.Middleware.Helipad
             throw new InvalidOperationException($"Sending echo to middleware failed. {(v1Error is null ? string.Empty : $"v1: {v1Error} ")}v2: {errorV2 ?? "returned null."}");
         }
 
-        private async Task<byte[]> ReadJournalAsync(long journalType, long from, long to)
+        private async Task<byte[]> ReadJournalAsync(long journalType, long from, long to, CancellationToken cancellationToken)
         {
             var middleware = _middleware.Client;
 
             var (data, _, error) = _useV2
-                ? await middleware.JournalV2Async(RequestOptions, new ifPOS.v2.JournalRequest { ftJournalType = (ifPOS.v2.Cases.JournalType) journalType, From = from, To = to })
-                : await middleware.JournalAsync(RequestOptions, new ifPOS.v1.JournalRequest { ftJournalType = journalType, From = from, To = to, MaxChunkSize = _configuration.MaxJournalChunkSize });
+                ? await middleware.JournalV2Async(_requestOptions, new ifPOS.v2.JournalRequest { ftJournalType = (ifPOS.v2.Cases.JournalType) journalType, From = from, To = to })
+                : await middleware.JournalAsync(_requestOptions, new ifPOS.v1.JournalRequest { ftJournalType = journalType, From = from, To = to, MaxChunkSize = _configuration.MaxJournalChunkSize });
 
             if (error is not null)
             {
                 throw new InvalidOperationException($"Reading the journal {journalType:X} from the middleware failed: {error}");
             }
 
-            return data ?? [];
+            if (data is null)
+            {
+                return [];
+            }
+
+            await using (data)
+            {
+                using var buffer = new MemoryStream();
+                await data.CopyToAsync(buffer, cancellationToken);
+                return buffer.ToArray();
+            }
         }
     }
 }

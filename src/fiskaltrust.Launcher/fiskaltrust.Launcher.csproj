@@ -18,12 +18,12 @@
     <PackageReference Include="fiskaltrust.interface" Version="1.3.79-rc1-26216-90828" />
     <PackageReference Include="fiskaltrust.Middleware.Abstractions" Version="1.3.3" />
 
-    <PackageReference Include="fiskaltrust.Middleware.Interface.Client.Soap" Version="1.3.70" />
+    <PackageReference Include="fiskaltrust.Middleware.Interface.Client.Soap" Version="1.3.75-rc1" />
     <!-- The Soap client pulls in NetTcp 4.x, while the middleware projects (QueueES/QueueEU) use Primitives/Http 8.x. Mixed versions make the net.tcp binding fail with a MissingMethodException. -->
     <PackageReference Include="System.ServiceModel.NetTcp" Version="8.1.0" />
     <PackageReference Include="fiskaltrust.storage.serialization" Version="1.3.47" />
-    <PackageReference Include="fiskaltrust.Middleware.Interface.Client.Grpc" Version="1.3.55-rc2" />
-    <PackageReference Include="fiskaltrust.Middleware.Interface.Client.Http" Version="1.3.55-rc2" />
+    <PackageReference Include="fiskaltrust.Middleware.Interface.Client.Grpc" Version="1.3.75-rc1" />
+    <PackageReference Include="fiskaltrust.Middleware.Interface.Client.Http" Version="1.3.75-rc1" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Systemd" Version="8.0.0" />
     <PackageReference Include="Polly" Version="8.2.1" />
     <PackageReference Include="Polly.Extensions.Http" Version="3.0.0" />
@@ -51,6 +51,8 @@
   <ItemGroup Label="Monolithic: queues">
     <ProjectReference Include="../../middleware/queue/src/fiskaltrust.Middleware.Localization.v2/fiskaltrust.Middleware.Localization.v2.csproj" />
     <ProjectReference Include="../../middleware/queue/src/fiskaltrust.Middleware.Localization.QueueEU/fiskaltrust.Middleware.Localization.QueueEU.csproj" />
+    <ProjectReference Include="../../middleware/queue/src/fiskaltrust.Middleware.Localization.QueueBE/fiskaltrust.Middleware.Localization.QueueBE.csproj" />
+    <ProjectReference Include="../../middleware/queue/src/fiskaltrust.Middleware.Localization.QueueES/fiskaltrust.Middleware.Localization.QueueES.csproj" />
     <ProjectReference Include="../../middleware/queue/src/fiskaltrust.Middleware.Localization.QueuePL/fiskaltrust.Middleware.Localization.QueuePL.csproj" />
     <ProjectReference Include="../../middleware/queue/src/fiskaltrust.Middleware.Queue.SQLite/fiskaltrust.Middleware.Queue.SQLite.csproj" />
     <ProjectReference Include="../../middleware/queue/src/fiskaltrust.Middleware.Storage.SQLite/fiskaltrust.Middleware.Storage.SQLite.csproj" />

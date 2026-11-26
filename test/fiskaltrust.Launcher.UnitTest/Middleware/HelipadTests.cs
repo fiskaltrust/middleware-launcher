@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using fiskaltrust.Api.PosSystem.Core.Interfaces;
 using fiskaltrust.Api.PosSystem.Core.Models;
+using fiskaltrust.Launcher.Common.Configuration;
 using fiskaltrust.Launcher.Middleware;
 using fiskaltrust.Launcher.Middleware.Helipad;
 using FluentAssertions;
@@ -150,16 +151,17 @@ namespace fiskaltrust.Launcher.UnitTest.Middleware
 
     public class HelipadUploaderTests
     {
-        private static readonly byte[] Empty = [];
+        private static readonly Guid _cashBoxId = Guid.NewGuid();
+        private static readonly LauncherConfiguration _launcher = new() { CashboxId = _cashBoxId, AccessToken = "token" };
 
-        private static (byte[]?, string?, string?) Journal(string content) => (Encoding.UTF8.GetBytes(content), "application/json", null);
+        private static (Stream?, string?, string?) Journal(string content) => (new MemoryStream(Encoding.UTF8.GetBytes(content)), "application/json", null);
 
         private static (HelipadUploader Uploader, Mock<IMiddlewareClient> Client, Mock<IHelipadService> Service, HelipadHelperConfiguration Configuration) Create(TimeSpan? interval = null)
         {
             var client = new Mock<IMiddlewareClient>();
             client.Setup(c => c.EchoAsync(It.IsAny<MiddlewareRequestOptions>(), It.IsAny<ifPOS.v1.EchoRequest>())).ReturnsAsync((new ifPOS.v1.EchoResponse { Message = "Hello World!" }, null));
-            client.Setup(c => c.JournalAsync(It.IsAny<MiddlewareRequestOptions>(), It.IsAny<ifPOS.v1.JournalRequest>())).ReturnsAsync((Empty, "application/json", null));
-            client.Setup(c => c.JournalV2Async(It.IsAny<MiddlewareRequestOptions>(), It.IsAny<ifPOS.v2.JournalRequest>())).ReturnsAsync((Empty, "application/json", null));
+            client.Setup(c => c.JournalAsync(It.IsAny<MiddlewareRequestOptions>(), It.IsAny<ifPOS.v1.JournalRequest>())).ReturnsAsync(() => Journal(string.Empty));
+            client.Setup(c => c.JournalV2Async(It.IsAny<MiddlewareRequestOptions>(), It.IsAny<ifPOS.v2.JournalRequest>())).ReturnsAsync(() => Journal(string.Empty));
 
             var service = new Mock<IHelipadService>();
             var configuration = new HelipadHelperConfiguration();
@@ -169,7 +171,7 @@ namespace fiskaltrust.Launcher.UnitTest.Middleware
             }
             var provider = new Mock<IMiddlewareClientProvider>();
             provider.SetupGet(p => p.Client).Returns(client.Object);
-            return (new HelipadUploader(provider.Object, service.Object, configuration, NullLogger.Instance), client, service, configuration);
+            return (new HelipadUploader(provider.Object, service.Object, configuration, _launcher, NullLogger.Instance), client, service, configuration);
         }
 
         private static void VerifyEchoV1(Mock<IMiddlewareClient> client, Times times)
@@ -289,11 +291,22 @@ namespace fiskaltrust.Launcher.UnitTest.Middleware
         {
             // The host constructs all hosted services before it starts the first one, so the client does not exist yet.
             var provider = new Mock<IMiddlewareClientProvider>();
-            _ = new HelipadUploader(provider.Object, Mock.Of<IHelipadService>(), new HelipadHelperConfiguration(), NullLogger.Instance);
+            _ = new HelipadUploader(provider.Object, Mock.Of<IHelipadService>(), new HelipadHelperConfiguration(), _launcher, NullLogger.Instance);
 
             provider.VerifyGet(p => p.Client, Times.Never());
         }
 
+
+        [Fact]
+        public async Task ProcessUploadAsync_ShouldRequestWithTheCashBoxIdAndAccessTokenOfTheLauncher()
+        {
+            var (uploader, client, _, _) = Create();
+
+            await uploader.ProcessUploadAsync();
+
+            client.Verify(c => c.EchoAsync(It.Is<MiddlewareRequestOptions>(o => o.CashBoxID == _cashBoxId && o.AccessToken == "token"), It.IsAny<ifPOS.v1.EchoRequest>()), Times.Once());
+            client.Verify(c => c.JournalAsync(It.Is<MiddlewareRequestOptions>(o => o.CashBoxID == _cashBoxId && o.AccessToken == "token"), It.IsAny<ifPOS.v1.JournalRequest>()), Times.AtLeastOnce());
+        }
 
         [Fact]
         public async Task ProcessUploadAsync_ShouldReadEachEntityAfterItsPointer()

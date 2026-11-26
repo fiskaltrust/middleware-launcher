@@ -40,6 +40,7 @@ namespace fiskaltrust.Launcher.Middleware.Helipad
                 sp.GetRequiredService<IMiddlewareClientProvider>(),
                 sp.GetRequiredService<IHelipadService>(),
                 HelipadHelperConfiguration.FromDictionary(cashBoxConfiguration.helpers?.FirstOrDefault(h => h.Package == MiddlewarePackages.HelipadHelper)?.Configuration),
+                launcherConfiguration,
                 PackageLogging.CreateFactory(MiddlewarePackages.HelipadHelper).CreateLogger<HelipadUploader>()));
             services.AddHostedService(sp => sp.GetRequiredService<HelipadUploader>());
 

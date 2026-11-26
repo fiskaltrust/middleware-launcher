@@ -61,22 +61,23 @@ namespace fiskaltrust.Launcher.Middleware
             }
         }
 
-        public async Task<(byte[]?, string? contentType, string? error)> JournalAsync(MiddlewareRequestOptions requestOptions, ifPOS.v1.JournalRequest request)
+        public async Task<(Stream data, string? contentType, string? error)> JournalAsync(MiddlewareRequestOptions requestOptions, ifPOS.v1.JournalRequest request)
         {
             if (_pos is null)
             {
                 return (null, null, "The queue of this cashbox does not serve the v1 api.");
             }
 
+            var stream = new MemoryStream();
             try
             {
-                var bytes = new List<byte>();
+                var journal = _pos.JournalAsync(request);
                 await foreach (var response in _pos.JournalAsync(request))
                 {
-                    bytes.AddRange(response.Chunk);
+                    await stream.WriteAsync(response.Chunk.ToArray());
                 }
 
-                return (bytes.ToArray(), GetContentType(bytes), null);
+                return (stream, "application/octet-stream", null);
             }
             catch (Exception ex)
             {
@@ -84,7 +85,7 @@ namespace fiskaltrust.Launcher.Middleware
             }
         }
 
-        public async Task<(byte[]?, string? contentType, string? error)> JournalV2Async(MiddlewareRequestOptions requestOptions, ifPOS.v2.JournalRequest request)
+        public async Task<(Stream data, string? contentType, string? error)> JournalV2Async(MiddlewareRequestOptions requestOptions, ifPOS.v2.JournalRequest request)
         {
             if (_posV2 is null)
             {
@@ -93,34 +94,10 @@ namespace fiskaltrust.Launcher.Middleware
 
             try
             {
-                var (_, pipeReader) = await _posV2.Journal(JsonSerializer.Serialize(request));
-                var bytes = new List<byte>();
+                var (contentType, pipeReader) = await _posV2.Journal(JsonSerializer.Serialize(request));
 
-                try
-                {
-                    while (true)
-                    {
-                        var result = await pipeReader.ReadAsync();
-                        var buffer = result.Buffer;
 
-                        bytes.AddRange(buffer.ToArray());
-
-                        // Mark the whole buffer as consumed. Advancing only the "examined" position keeps the bytes in the
-                        // pipe, so every following read would hand out the same data again.
-                        pipeReader.AdvanceTo(buffer.End);
-
-                        if (result.IsCompleted)
-                        {
-                            break;
-                        }
-                    }
-                }
-                finally
-                {
-                    await pipeReader.CompleteAsync();
-                }
-
-                return (bytes.ToArray(), GetContentType(bytes), null);
+                return (pipeReader.AsStream(), contentType.ToString(), null);
             }
             catch (Exception ex)
             {
@@ -162,8 +139,5 @@ namespace fiskaltrust.Launcher.Middleware
                 return (null, ex.Message);
             }
         }
-
-        private static string GetContentType(List<byte> bytes)
-            => Encoding.UTF8.GetString(bytes.Take(5).ToArray()).StartsWith("<?xml") ? "application/xml" : "application/json";
     }
 }

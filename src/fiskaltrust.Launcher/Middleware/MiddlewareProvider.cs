@@ -4,12 +4,10 @@ using fiskaltrust.ifPOS.v1;
 using fiskaltrust.ifPOS.v1.at;
 using fiskaltrust.ifPOS.v1.de;
 using fiskaltrust.ifPOS.v1.it;
+using fiskaltrust.ifPOS.v2.be;
+using fiskaltrust.ifPOS.v2.es;
 using fiskaltrust.ifPOS.v2.pl;
-using fiskaltrust.Launcher.Clients;
 using fiskaltrust.Launcher.Common.Configuration;
-using fiskaltrust.Launcher.Configuration;
-using fiskaltrust.Launcher.Extensions;
-using fiskaltrust.Launcher.Middleware.Helipad;
 using fiskaltrust.Middleware.Abstractions;
 using fiskaltrust.Middleware.Localization.v2;
 using fiskaltrust.Middleware.Localization.v2.Interface;
@@ -19,33 +17,33 @@ using fiskaltrust.storage.serialization.V0;
 namespace fiskaltrust.Launcher.Middleware
 {
     /// <summary>
-    /// Starts the packages of the cashbox in-process: first the signature creation devices, then the queue.
-    /// The packages are not downloaded and hosted in a process each (like the run command does), but are referenced as projects
-    /// (see <see cref="MiddlewarePackages"/>) and are connected to each other directly instead of over a network endpoint.
+    /// Starts the queue of the cashbox in-process. The package is not downloaded and hosted in a process (like the run command does),
+    /// but is referenced as project (see <see cref="MiddlewarePackages"/>) and is connected to its SCU directly instead of over a network endpoint.
+    /// The SCUs are started by the <see cref="ScuProvider"/>, which the host starts before this provider, and which is the only thing the queue uses of them.
     /// The host calls <see cref="StartAsync"/> of the hosted services one after the other in the order they were registered, so
     /// everything that is registered after this provider can rely on <see cref="Client"/> being available once its own start is called.
     /// </summary>
     public class MiddlewareProvider : IMiddlewareClientProvider, IHostedService, IDisposable
     {
-        private static readonly string[] V2QueueMarkets = ["PL", "EU"];
+        private static readonly string[] V2QueueMarkets = ["PL", "EU", "BE", "ES"];
 
-        private readonly LauncherConfiguration _launcherConfiguration;
         private readonly ftCashBoxConfiguration _cashBoxConfiguration;
+        private readonly ScuProvider _scus;
+        private readonly PackageServiceProviderFactory _packages;
         private readonly ILogger _logger;
 
-        private readonly InProcessScuRegistry _scus = new();
         private readonly List<IDisposable> _disposables = new();
 
         private IPOS? _pos;
         private POSV2? _posV2;
         private IMiddlewareClient? _client;
-        private PackageServiceProviderFactory _packages = null!;
 
-        public MiddlewareProvider(ILogger<MiddlewareProvider> logger, LauncherConfiguration launcherConfiguration, ftCashBoxConfiguration cashBoxConfiguration)
+        public MiddlewareProvider(ILogger<MiddlewareProvider> logger, ftCashBoxConfiguration cashBoxConfiguration, ScuProvider scus, PackageServiceProviderFactory packages)
         {
             _logger = logger;
-            _launcherConfiguration = launcherConfiguration;
             _cashBoxConfiguration = cashBoxConfiguration;
+            _scus = scus;
+            _packages = packages;
         }
 
         /// <summary>The client of the queue. Only available once all packages are started.</summary>
@@ -58,14 +56,6 @@ namespace fiskaltrust.Launcher.Middleware
                 if (_cashBoxConfiguration.ftQueues.Length != 1)
                 {
                     throw new ArgumentException("The monolithic launcher supports exactly one queue per cashbox.");
-                }
-
-                // Captured before the package configurations are processed, so that all packages get the configuration as it was downloaded.
-                _packages = new PackageServiceProviderFactory(_launcherConfiguration, _cashBoxConfiguration.Serialize());
-
-                foreach (var scu in _cashBoxConfiguration.ftSignaturCreationDevices)
-                {
-                    StartScu(scu);
                 }
 
                 StartQueue(_cashBoxConfiguration.ftQueues[0]);
@@ -114,22 +104,6 @@ namespace fiskaltrust.Launcher.Middleware
             _disposables.Clear();
         }
 
-        private void StartScu(PackageConfiguration scuConfiguration)
-        {
-            var bootstrapper = MiddlewarePackages.CreateScuBootstrapper(scuConfiguration.Package);
-            var provider = Bootstrap(bootstrapper, scuConfiguration, scuConfiguration.Package);
-
-            object scu = (object?)provider.GetService<IDESSCD>()
-                ?? (object?)provider.GetService<IITSSCD>()
-                ?? (object?)provider.GetService<IATSSCD>()
-                ?? (object?)provider.GetService<IPLSSCD>()
-                ?? throw new InvalidOperationException($"Could not resolve an SCU of a supported market from the package {scuConfiguration.Package}. (Currently supported are DE, IT, AT and PL)");
-
-            _scus.Add(scuConfiguration.Url, scu);
-            _logger.LogInformation("Started package {Package} ({Id}).", scuConfiguration.Package, scuConfiguration.Id);
-        }
-
-
         private void StartQueue(PackageConfiguration queueConfiguration)
         {
             if (queueConfiguration.Package != MiddlewarePackages.SQLiteQueue)
@@ -155,9 +129,9 @@ namespace fiskaltrust.Launcher.Middleware
             var bootstrapper = MiddlewarePackages.CreateQueueBootstrapper(queueConfiguration.Package);
             var provider = Bootstrap(bootstrapper, queueConfiguration, queueConfiguration.Package, services =>
             {
-                services.AddSingleton<IClientFactory<IDESSCD>>(new InProcessScuClientFactory<IDESSCD>(_scus, new DESSCDClientFactory(_launcherConfiguration), _logger));
-                services.AddSingleton<IClientFactory<IITSSCD>>(new InProcessScuClientFactory<IITSSCD>(_scus, new ITSSCDClientFactory(_launcherConfiguration), _logger));
-                services.AddSingleton<IClientFactory<IATSSCD>>(new InProcessScuClientFactory<IATSSCD>(_scus, new ATSSCDClientFactory(_launcherConfiguration), _logger));
+                services.AddSingleton<IClientFactory<IDESSCD>>(_scus);
+                services.AddSingleton<IClientFactory<IITSSCD>>(_scus);
+                services.AddSingleton<IClientFactory<IATSSCD>>(_scus);
             });
 
             _pos = provider.GetRequiredService<IPOS>();
@@ -169,14 +143,13 @@ namespace fiskaltrust.Launcher.Middleware
             var loggerFactory = PackageLogging.CreateFactory(MiddlewarePackages.QueueV2Package(market));
             var storageProvider = new SQLiteStorageProvider(loggerFactory, queueConfiguration.Id, configuration, new SQLiteStorageConfiguration());
 
+            var (scuId, scuUrl) = GetScu(queueConfiguration, market);
+
             IV2QueueBootstrapper bootstrapper = market switch
             {
-                "PL" => new fiskaltrust.Middleware.Localization.QueuePL.QueuePLBootstrapper(
-                    queueConfiguration.Id,
-                    loggerFactory,
-                    configuration,
-                    _scus.FirstOrDefault<IPLSSCD>() ?? throw new InvalidOperationException("A queue of the market PL needs a PL signature creation device (e.g. fiskaltrust.Middleware.SCU.PL.PosNet) in the same cashbox."),
-                    storageProvider),
+                "PL" => new fiskaltrust.Middleware.Localization.QueuePL.QueuePLBootstrapper(queueConfiguration.Id, loggerFactory, configuration, _scus.GetById<IPLSSCD>(scuId, scuUrl), storageProvider),
+                "BE" => new fiskaltrust.Middleware.Localization.QueueBE.QueueBEBootstrapper(queueConfiguration.Id, loggerFactory, configuration, _scus.GetById<IBESSCD>(scuId, scuUrl), storageProvider),
+                "ES" => new fiskaltrust.Middleware.Localization.QueueES.QueueESBootstrapper(queueConfiguration.Id, loggerFactory, configuration, _scus.GetById<IESSSCD>(scuId, scuUrl), storageProvider),
                 "EU" => new fiskaltrust.Middleware.Localization.QueueEU.QueueEUBootstrapper(queueConfiguration.Id, loggerFactory, configuration, storageProvider),
                 _ => throw new NotSupportedException($"The market {market} of the queue {queueConfiguration.Id} is not supported for v2."),
             };
@@ -222,17 +195,55 @@ namespace fiskaltrust.Launcher.Middleware
                 throw new ArgumentException($"The '{key}' parameter of the queue {queueConfiguration.Id} must be a json array.");
             }
 
-            // Properties are matched case insensitive, as the queue does.
-            static string? GetString(JsonElement element, string name)
-                => element.ValueKind == JsonValueKind.Object
-                    && element.EnumerateObject().FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Value is { ValueKind: JsonValueKind.String } property
-                    ? property.GetString()
-                    : null;
-
             var queues = document.RootElement.EnumerateArray().ToList();
             var queue = queues.FirstOrDefault(q => Guid.TryParse(GetString(q, "ftQueueId"), out var id) && id == queueConfiguration.Id);
             return GetString(queue.ValueKind == JsonValueKind.Object ? queue : queues.FirstOrDefault(), "CountryCode")
                 ?? throw new ArgumentException($"The '{key}' parameter of the queue {queueConfiguration.Id} does not contain a country code.");
         }
+
+        /// <summary>
+        /// The id of the SCU the queue is configured with (<c>init_ftQueue&lt;market&gt;</c>) and the url of that SCU (<c>init_ftSignaturCreationUnit&lt;market&gt;</c>), if they are configured.
+        /// The SCU does not have to be part of the cashbox: the url is enough to reach an SCU hosted by a signing service.
+        /// </summary>
+        private static (Guid? Id, string? Url) GetScu(PackageConfiguration queueConfiguration, string market)
+        {
+            var queue = FindInArray(queueConfiguration, $"init_ftQueue{market}", $"ftQueue{market}Id", queueConfiguration.Id);
+            var scuId = Guid.TryParse(GetString(queue, $"ftSignaturCreationUnit{market}Id"), out var id) ? id : (Guid?)null;
+
+            var scu = FindInArray(queueConfiguration, $"init_ftSignaturCreationUnit{market}", $"ftSignaturCreationUnit{market}Id", scuId);
+            return (scuId, GetString(scu, "Url"));
+        }
+
+        /// <summary>The element with the id, or the only element if there is just one. Undefined if there is none.</summary>
+        private static JsonElement FindInArray(PackageConfiguration queueConfiguration, string key, string idProperty, Guid? id)
+        {
+            if (!queueConfiguration.Configuration.TryGetValue(key, out var value) || value is null)
+            {
+                return default;
+            }
+
+            using var document = JsonDocument.Parse(value.ToString()!);
+            if (document.RootElement.ValueKind != JsonValueKind.Array)
+            {
+                return default;
+            }
+
+            var elements = document.RootElement.EnumerateArray().ToList();
+            var found = elements.FirstOrDefault(e => id is { } wanted && Guid.TryParse(GetString(e, idProperty), out var elementId) && elementId == wanted);
+            if (found.ValueKind == JsonValueKind.Undefined && elements.Count == 1)
+            {
+                found = elements[0];
+            }
+
+            // The element is cloned, as it is read after the document is disposed.
+            return found.ValueKind == JsonValueKind.Undefined ? default : found.Clone();
+        }
+
+        // Properties are matched case insensitive, as the queue does.
+        private static string? GetString(JsonElement element, string name)
+            => element.ValueKind == JsonValueKind.Object
+                && element.EnumerateObject().FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Value is { ValueKind: JsonValueKind.String } property
+                ? property.GetString()
+                : null;
     }
 }

@@ -107,7 +107,7 @@ namespace fiskaltrust.Launcher.UnitTest.Middleware
 
             var hostedServices = host.Services.GetServices<IHostedService>().ToList();
 
-            hostedServices.Select(s => s.GetType()).Should().ContainInOrder(typeof(MiddlewareProvider), typeof(HelipadUploader), typeof(PosSystemApiProvider));
+            hostedServices.Select(s => s.GetType()).Should().ContainInOrder(typeof(ScuProvider), typeof(MiddlewareProvider), typeof(HelipadUploader), typeof(PosSystemApiProvider));
         }
 
         [Fact]
