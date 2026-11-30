@@ -116,11 +116,11 @@ namespace fiskaltrust.Launcher.Middleware
             IMiddlewareClient client;
             if (market is "PL" or "EU" or "BE" or "ES")
             {
-                client = InProcessMiddlewareClient.FromV2(StartQueueV2(queueConfiguration, market));
+                client = new InProcessMiddlewareClientV2(StartQueueV2(queueConfiguration, market));
             }
             else
             {
-                client = InProcessMiddlewareClient.FromV1(StartQueueV1(queueConfiguration));
+                client = new InProcessMiddlewareClientV1(StartQueueV1(queueConfiguration));
             }
 
             _logger.LogInformation("Started package {Package} ({Id}).", queueConfiguration.Package, queueConfiguration.Id);
