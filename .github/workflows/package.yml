@@ -7,6 +7,7 @@ on:
 jobs:
   test-launcher:
     uses: ./.github/workflows/test.yml
+    secrets: inherit
     permissions:
       checks: write
       pull-requests: write
@@ -20,8 +21,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          submodules: true
+          token: ${{ secrets.MIDDLEWARE_READ_TOKEN }}
 
-      - uses: fiskaltrust/middleware/.github/actions/version@main
+      - uses: ./middleware/.github/actions/version
         id: version
         with:
           project: fiskaltrust.Launcher
@@ -87,6 +90,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          submodules: true
+          token: ${{ secrets.MIDDLEWARE_READ_TOKEN }}
 
       - name: Copy executables
         shell: pwsh
@@ -118,7 +123,7 @@ jobs:
 
       - name: Run Sign Action on Windows only
         if: runner.os == 'Windows'
-        uses: fiskaltrust/middleware/.github/actions/sign@main
+        uses: ./middleware/.github/actions/sign
         with:
           path: ${{ steps.copy-executables.outputs.path }}
           filter: "fiskaltrust.Launcher*"
@@ -129,7 +134,7 @@ jobs:
           azureKeyVaultClientSecret: "${{ secrets.CODESIGNING_AZURE_KEY_VAULT_SECRET }}"
 
       - name: Upload zip and hash of output package
-        uses: fiskaltrust/middleware/.github/actions/package-v2@main
+        uses: ./middleware/.github/actions/package-v2
         with:
           path: ${{ steps.copy-executables.outputs.path }}
           zipFileName: "fiskaltrust.Launcher-${{ needs.version.outputs.version }}"
@@ -144,7 +149,7 @@ jobs:
           (Get-Content $readmePath -Raw) -replace '(?s)<!-- BEGIN (CONTRIBUTING|LICENSE) -->.*?<!-- END (CONTRIBUTING|LICENSE) -->\s*', '' | Set-Content $readmePath
 
       - name: Upload zip of scripts
-        uses: fiskaltrust/middleware/.github/actions/package-v2@main
+        uses: ./middleware/.github/actions/package-v2
         with:
           path: ./scripts/${{ matrix.scriptFolder }}/
           zipFileName: "fiskaltrust.Launcher.Scripts-${{ needs.version.outputs.version }}"
