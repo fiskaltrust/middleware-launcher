@@ -38,7 +38,7 @@ namespace fiskaltrust.Launcher.UnitTest.Middleware
 
         private static async Task<ScuProvider> StartedAsync(params PackageConfiguration[] scus)
         {
-            var launcher = new LauncherConfiguration { CashboxId = _cashBoxId, AccessToken = "token" };
+            var launcher = new LauncherConfiguration { CashboxId = _cashBoxId, AccessToken = "token", ServiceFolder = Path.Combine(Path.GetTempPath(), "ft-" + Guid.NewGuid()) };
             var cashBox = new ftCashBoxConfiguration { ftCashBoxId = _cashBoxId, ftQueues = [], ftSignaturCreationDevices = scus, helpers = [] };
             var provider = new ScuProvider(NullLogger<ScuProvider>.Instance, launcher, cashBox, new PackageServiceProviderFactory(launcher, "{}"));
             await provider.StartAsync(CancellationToken.None);
