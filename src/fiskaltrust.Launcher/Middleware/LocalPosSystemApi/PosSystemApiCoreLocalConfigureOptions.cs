@@ -57,8 +57,8 @@ namespace fiskaltrust.Launcher.Middleware.LocalPosSystemApi
         {
             var helperId = _helperConfiguration.HelperId ?? throw new InvalidOperationException("The id of the helper is required to find its url.");
             var helper = cashBoxConfiguration.helpers?.FirstOrDefault(h => h.Id == helperId)
-                ?? throw new InvalidOperationException($"The {MiddlewarePackages.LocalPosSystemApiHelper} helper ({helperId}) is not part of the cashbox configuration.");
-            var url = helper.Url?.FirstOrDefault() ?? throw new InvalidOperationException($"The {MiddlewarePackages.LocalPosSystemApiHelper} helper ({helper.Id}) has no url configured.");
+                ?? throw new InvalidOperationException($"The {MiddlewareProvider.LocalPosSystemApiHelper} helper ({helperId}) is not part of the cashbox configuration.");
+            var url = helper.Url?.FirstOrDefault() ?? throw new InvalidOperationException($"The {MiddlewareProvider.LocalPosSystemApiHelper} helper ({helper.Id}) has no url configured.");
             return url.Replace("rest://", "http://");
         }
     }

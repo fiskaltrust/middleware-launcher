@@ -133,24 +133,11 @@ namespace fiskaltrust.Launcher.UnitTest.Middleware
 
     public class MiddlewarePackageNamesTests
     {
-        [Theory]
-        [InlineData("PL", "fiskaltrust.Middleware.Localization.QueuePL")]
-        [InlineData("EU", "fiskaltrust.Middleware.Localization.QueueEU")]
-        public void QueueV2Package_ShouldBeTheLocalizationPackageOfTheMarket(string market, string expected)
-        {
-            MiddlewarePackages.QueueV2Package(market).Should().Be(expected);
-        }
-
-        [Fact]
-        public void PosSystemApi_ShouldBeNamedLikeTheCore()
-        {
-            MiddlewarePackages.PosSystemApi.Should().Be("fiskaltrust.Api.PosSystem");
-        }
 
         [Fact]
         public void HelipadHelper_ShouldBeTheHelipadPackageName()
         {
-            MiddlewarePackages.HelipadHelper.Should().Be("fiskaltrust.Middleware.Helper.Helipad");
+            MiddlewareProvider.HelipadHelper.Should().Be("fiskaltrust.Middleware.Helper.Helipad");
         }
     }
 
@@ -172,7 +159,7 @@ namespace fiskaltrust.Launcher.UnitTest.Middleware
         private static ftCashBoxConfiguration CashBox() => new()
         {
             ftCashBoxId = _cashBoxId,
-            ftQueues = [new PackageConfiguration { Id = _queueId, Package = MiddlewarePackages.SQLiteQueue, Configuration = new Dictionary<string, object>() }],
+            ftQueues = [new PackageConfiguration { Id = _queueId, Package = MiddlewareProvider.SQLiteQueue, Configuration = new Dictionary<string, object>() }],
             ftSignaturCreationDevices = [],
             helpers = [],
         };
@@ -216,7 +203,7 @@ namespace fiskaltrust.Launcher.UnitTest.Middleware
             var port = GetFreePort();
             var launcher = Launcher();
             var cashBox = CashBox();
-            cashBox.helpers = [new PackageConfiguration { Id = Guid.NewGuid(), Package = MiddlewarePackages.LocalPosSystemApiHelper, Url = [$"rest://localhost:{port}/possystem"], Configuration = new Dictionary<string, object>() }];
+            cashBox.helpers = [new PackageConfiguration { Id = Guid.NewGuid(), Package = MiddlewareProvider.LocalPosSystemApiHelper, Url = [$"rest://localhost:{port}/possystem"], Configuration = new Dictionary<string, object>() }];
             var clientProvider = new Mock<IMiddlewareClientProvider>();
             clientProvider.Setup(p => p.Client).Returns(Mock.Of<IMiddlewareClient>());
             var provider = new PosSystemApiProvider(

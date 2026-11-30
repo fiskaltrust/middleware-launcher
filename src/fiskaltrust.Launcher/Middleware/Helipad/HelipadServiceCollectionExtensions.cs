@@ -39,9 +39,9 @@ namespace fiskaltrust.Launcher.Middleware.Helipad
             services.AddSingleton(sp => new HelipadUploader(
                 sp.GetRequiredService<IMiddlewareClientProvider>(),
                 sp.GetRequiredService<IHelipadService>(),
-                HelipadHelperConfiguration.FromDictionary(cashBoxConfiguration.helpers?.FirstOrDefault(h => h.Package == MiddlewarePackages.HelipadHelper)?.Configuration),
+                HelipadHelperConfiguration.FromDictionary(cashBoxConfiguration.helpers?.FirstOrDefault(h => h.Package == MiddlewareProvider.HelipadHelper)?.Configuration),
                 launcherConfiguration,
-                PackageLogging.CreateFactory(MiddlewarePackages.HelipadHelper).CreateLogger<HelipadUploader>()));
+                PackageLogging.CreateFactory(MiddlewareProvider.HelipadHelper).CreateLogger<HelipadUploader>()));
             services.AddHostedService(sp => sp.GetRequiredService<HelipadUploader>());
 
             return true;

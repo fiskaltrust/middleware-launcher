@@ -28,7 +28,7 @@ namespace fiskaltrust.Launcher.UnitTest.Middleware
         private static PackageConfiguration Helper(string[]? urls = null, Dictionary<string, object>? configuration = null) => new()
         {
             Id = Guid.NewGuid(),
-            Package = MiddlewarePackages.LocalPosSystemApiHelper,
+            Package = MiddlewareProvider.LocalPosSystemApiHelper,
             Url = urls ?? ["rest://localhost:1500/possystem"],
             Configuration = configuration ?? new Dictionary<string, object>(),
         };
@@ -36,7 +36,7 @@ namespace fiskaltrust.Launcher.UnitTest.Middleware
         private static ftCashBoxConfiguration CashBox(params PackageConfiguration[] helpers) => new()
         {
             ftCashBoxId = _cashBoxId,
-            ftQueues = [new PackageConfiguration { Id = _queueId, Package = MiddlewarePackages.SQLiteQueue, Configuration = new Dictionary<string, object>() }],
+            ftQueues = [new PackageConfiguration { Id = _queueId, Package = MiddlewareProvider.SQLiteQueue, Configuration = new Dictionary<string, object>() }],
             ftSignaturCreationDevices = [],
             helpers = helpers,
         };
@@ -108,7 +108,7 @@ namespace fiskaltrust.Launcher.UnitTest.Middleware
         {
             var act = () => StartProvider(CashBox());
 
-            (await act.Should().ThrowAsync<InvalidOperationException>()).WithMessage($"*no {MiddlewarePackages.LocalPosSystemApiHelper} helper*");
+            (await act.Should().ThrowAsync<InvalidOperationException>()).WithMessage($"*no {MiddlewareProvider.LocalPosSystemApiHelper} helper*");
         }
 
         [Fact]
@@ -161,30 +161,23 @@ namespace fiskaltrust.Launcher.UnitTest.Middleware
             new PosSystemApiProvider(cashBox, new PackageServiceProviderFactory(Launcher(), cashBox.Serialize()), Mock.Of<IMiddlewareClientProvider>()).StartAsync(CancellationToken.None);
     }
 
-    public class MiddlewarePackagesTests
+    public class ScuProviderPackagesTests
     {
         [Fact]
         public void CreateScuBootstrapper_UnknownPackage_ShouldThrowNotSupported()
         {
-            var act = () => MiddlewarePackages.CreateScuBootstrapper("fiskaltrust.Middleware.SCU.Unknown");
+            var act = () => ScuProvider.CreateScuBootstrapper("fiskaltrust.Middleware.SCU.Unknown");
 
             act.Should().Throw<NotSupportedException>();
         }
 
-        [Fact]
-        public void CreateQueueBootstrapper_UnknownPackage_ShouldThrowNotSupported()
-        {
-            var act = () => MiddlewarePackages.CreateQueueBootstrapper("fiskaltrust.Middleware.Queue.Unknown");
-
-            act.Should().Throw<NotSupportedException>();
-        }
 
         [Fact]
         public void CreateScuBootstrapper_AllSupportedScus_ShouldCreateBootstrapper()
         {
-            foreach (var package in MiddlewarePackages.SupportedScus)
+            foreach (var package in ScuProvider.SupportedScus)
             {
-                MiddlewarePackages.CreateScuBootstrapper(package).Should().NotBeNull(package);
+                ScuProvider.CreateScuBootstrapper(package).Should().NotBeNull(package);
             }
         }
     }

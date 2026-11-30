@@ -18,14 +18,18 @@ namespace fiskaltrust.Launcher.Middleware
 {
     /// <summary>
     /// Starts the queue of the cashbox in-process. The package is not downloaded and hosted in a process (like the run command does),
-    /// but is referenced as project (see <see cref="MiddlewarePackages"/>) and is connected to its SCU directly instead of over a network endpoint.
+    /// but is referenced as project and is connected to its SCU directly instead of over a network endpoint.
+
     /// The SCUs are started by the <see cref="ScuProvider"/>, which the host starts before this provider, and which is the only thing the queue uses of them.
     /// The host calls <see cref="StartAsync"/> of the hosted services one after the other in the order they were registered, so
     /// everything that is registered after this provider can rely on <see cref="Client"/> being available once its own start is called.
     /// </summary>
     public class MiddlewareProvider : IMiddlewareClientProvider, IHostedService, IDisposable
     {
-        private static readonly string[] V2QueueMarkets = ["PL", "EU", "BE", "ES"];
+        public const string SQLiteQueue = "fiskaltrust.Middleware.Queue.SQLite";
+        public const string HelipadHelper = "fiskaltrust.Middleware.Helper.Helipad";
+        public const string LocalPosSystemApiHelper = "fiskaltrust.Middleware.Helper.LocalPosSystemApi";
+
 
         private readonly ftCashBoxConfiguration _cashBoxConfiguration;
         private readonly ScuProvider _scus;
@@ -34,8 +38,6 @@ namespace fiskaltrust.Launcher.Middleware
 
         private readonly List<IDisposable> _disposables = new();
 
-        private IPOS? _pos;
-        private POSV2? _posV2;
         private IMiddlewareClient? _client;
 
         public MiddlewareProvider(ILogger<MiddlewareProvider> logger, ftCashBoxConfiguration cashBoxConfiguration, ScuProvider scus, PackageServiceProviderFactory packages)
@@ -45,6 +47,7 @@ namespace fiskaltrust.Launcher.Middleware
             _scus = scus;
             _packages = packages;
         }
+
 
         /// <summary>The client of the queue. Only available once all packages are started.</summary>
         public IMiddlewareClient Client => _client ?? throw new InvalidOperationException("The packages of the cashbox are not started yet.");
@@ -58,14 +61,12 @@ namespace fiskaltrust.Launcher.Middleware
                     throw new ArgumentException("The monolithic launcher supports exactly one queue per cashbox.");
                 }
 
-                StartQueue(_cashBoxConfiguration.ftQueues[0]);
+                _client = StartQueue(_cashBoxConfiguration.ftQueues[0]);
 
                 foreach (var helper in _cashBoxConfiguration.helpers)
                 {
                     SkipHelper(helper);
                 }
-
-                _client = _posV2 is not null ? InProcessMiddlewareClient.FromV2(_posV2) : InProcessMiddlewareClient.FromV1(_pos!);
             }
             catch (Exception e)
             {
@@ -104,29 +105,31 @@ namespace fiskaltrust.Launcher.Middleware
             _disposables.Clear();
         }
 
-        private void StartQueue(PackageConfiguration queueConfiguration)
+        private IMiddlewareClient StartQueue(PackageConfiguration queueConfiguration)
         {
-            if (queueConfiguration.Package != MiddlewarePackages.SQLiteQueue)
+            if (queueConfiguration.Package != SQLiteQueue)
             {
-                throw new NotSupportedException($"The queue package '{queueConfiguration.Package}' is not supported by the monolithic launcher. Supported queue packages: {MiddlewarePackages.SQLiteQueue}.");
+                throw new NotSupportedException($"The queue package '{queueConfiguration.Package}' is not supported by the monolithic launcher. Supported queue packages: {SQLiteQueue}.");
             }
 
             var market = GetQueueMarket(queueConfiguration);
-            if (V2QueueMarkets.Contains(market))
+            IMiddlewareClient client;
+            if (market is "PL" or "EU" or "BE" or "ES")
             {
-                StartQueueV2(queueConfiguration, market);
+                client = InProcessMiddlewareClient.FromV2(StartQueueV2(queueConfiguration, market));
             }
             else
             {
-                StartQueueV1(queueConfiguration);
+                client = InProcessMiddlewareClient.FromV1(StartQueueV1(queueConfiguration));
             }
 
             _logger.LogInformation("Started package {Package} ({Id}).", queueConfiguration.Package, queueConfiguration.Id);
+            return client;
         }
 
-        private void StartQueueV1(PackageConfiguration queueConfiguration)
+        private IPOS StartQueueV1(PackageConfiguration queueConfiguration)
         {
-            var bootstrapper = MiddlewarePackages.CreateQueueBootstrapper(queueConfiguration.Package);
+            var bootstrapper = new fiskaltrust.Middleware.Queue.SQLite.PosBootstrapper();
             var provider = Bootstrap(bootstrapper, queueConfiguration, queueConfiguration.Package, services =>
             {
                 services.AddSingleton<IClientFactory<IDESSCD>>(_scus);
@@ -134,13 +137,13 @@ namespace fiskaltrust.Launcher.Middleware
                 services.AddSingleton<IClientFactory<IATSSCD>>(_scus);
             });
 
-            _pos = provider.GetRequiredService<IPOS>();
+            return provider.GetRequiredService<IPOS>();
         }
 
-        private void StartQueueV2(PackageConfiguration queueConfiguration, string market)
+        private POSV2 StartQueueV2(PackageConfiguration queueConfiguration, string market)
         {
             var configuration = _packages.ProcessConfiguration(queueConfiguration);
-            var loggerFactory = PackageLogging.CreateFactory(MiddlewarePackages.QueueV2Package(market));
+            var loggerFactory = PackageLogging.CreateFactory($"fiskaltrust.Middleware.Localization.Queue{market}");
             var storageProvider = new SQLiteStorageProvider(loggerFactory, queueConfiguration.Id, configuration, new SQLiteStorageConfiguration());
 
             var (scuId, scuUrl) = GetScu(queueConfiguration, market);
@@ -154,19 +157,19 @@ namespace fiskaltrust.Launcher.Middleware
                 _ => throw new NotSupportedException($"The market {market} of the queue {queueConfiguration.Id} is not supported for v2."),
             };
 
-            _posV2 = new POSV2(bootstrapper);
+            return new POSV2(bootstrapper);
         }
 
         private void SkipHelper(PackageConfiguration helperConfiguration)
         {
             // The PosSystem API is started by the PosSystemApiProvider, as it needs the queue to be started.
-            if (helperConfiguration.Package == MiddlewarePackages.LocalPosSystemApiHelper)
+            if (helperConfiguration.Package == LocalPosSystemApiHelper)
             {
                 return;
             }
 
             // The upload to Helipad is done by the HelipadUploader, which takes its settings from the configuration of this helper.
-            if (helperConfiguration.Package == MiddlewarePackages.HelipadHelper)
+            if (helperConfiguration.Package == HelipadHelper)
             {
                 return;
             }

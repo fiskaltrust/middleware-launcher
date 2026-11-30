@@ -46,7 +46,7 @@
   <!--
     Packages that the monolithic launcher (run-monolithic) hosts in-process. They are referenced as projects
     (instead of being downloaded as packages like in the run command) and mapped by package name in
-    Middleware/MiddlewarePackages.cs.
+    Middleware/MiddlewareProvider.cs (queues) and Middleware/ScuProvider.cs (SCUs).
   -->
   <ItemGroup Label="Monolithic: queues">
     <ProjectReference Include="../../middleware/queue/src/fiskaltrust.Middleware.Localization.v2/fiskaltrust.Middleware.Localization.v2.csproj" />

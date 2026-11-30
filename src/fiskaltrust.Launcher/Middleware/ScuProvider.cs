@@ -13,7 +13,7 @@ namespace fiskaltrust.Launcher.Middleware
     /// <summary>
     /// Starts the signature creation devices of the cashbox in-process and holds them for the queue, so that the queue talks to them
     /// directly instead of going through a network endpoint. The packages are not downloaded and hosted in a process each (like the run command does),
-    /// but are referenced as projects (see <see cref="MiddlewarePackages"/>).
+    /// but are referenced as projects (see <see cref="CreateScuBootstrapper"/>, every SCU package that should be usable needs to be referenced in the csproj of the launcher and be listed there).
     /// SCUs that are hosted by the fiskaltrust signing services (see <see cref="SigningScu"/>) are never started, and do not have to be part of the cashbox:
     /// if a queue asks for an SCU with a signing url, a client of the signing service is created for it.
     /// The host starts this before the <see cref="MiddlewareProvider"/> (it is registered before it), so all started SCUs are available once the queue is started
@@ -23,6 +23,32 @@ namespace fiskaltrust.Launcher.Middleware
     public class ScuProvider : IHostedService, IDisposable,
         IClientFactory<IDESSCD>, IClientFactory<IITSSCD>, IClientFactory<IATSSCD>
     {
+        public static readonly IReadOnlyList<string> SupportedScus = new[]
+        {
+            "fiskaltrust.Middleware.SCU.DE.Swissbit",
+            "fiskaltrust.Middleware.SCU.DE.SwissbitCloudV2",
+            "fiskaltrust.Middleware.SCU.DE.FiskalyCertified",
+            "fiskaltrust.Middleware.SCU.IT.CustomRTServer",
+            "fiskaltrust.Middleware.SCU.IT.CustomRTPrinter",
+            "fiskaltrust.Middleware.SCU.IT.EpsonRTPrinter",
+            "fiskaltrust.Middleware.SCU.IT.EpsonRTServer",
+            "fiskaltrust.Middleware.SCU.PL.PosNet",
+        };
+
+        /// <exception cref="NotSupportedException">The package is not referenced by the monolithic launcher.</exception>
+        public static IMiddlewareBootstrapper CreateScuBootstrapper(string package) => package switch
+        {
+            "fiskaltrust.Middleware.SCU.DE.Swissbit" => new fiskaltrust.Middleware.SCU.DE.Swissbit.ScuBootstrapper(),
+            "fiskaltrust.Middleware.SCU.DE.SwissbitCloudV2" => new fiskaltrust.Middleware.SCU.DE.SwissbitCloudV2.ScuBootstrapper(),
+            "fiskaltrust.Middleware.SCU.DE.FiskalyCertified" => new fiskaltrust.Middleware.SCU.DE.FiskalyCertified.ScuBootstrapper(),
+            "fiskaltrust.Middleware.SCU.IT.CustomRTServer" => new fiskaltrust.Middleware.SCU.IT.CustomRTServer.ScuBootstrapper(),
+            "fiskaltrust.Middleware.SCU.IT.CustomRTPrinter" => new fiskaltrust.Middleware.SCU.IT.CustomRTPrinter.ScuBootstrapper(),
+            "fiskaltrust.Middleware.SCU.IT.EpsonRTPrinter" => new fiskaltrust.Middleware.SCU.IT.EpsonRTPrinter.ScuBootstrapper(),
+            "fiskaltrust.Middleware.SCU.IT.EpsonRTServer" => new fiskaltrust.Middleware.SCU.IT.EpsonRTServer.ScuBootstrapper(),
+            "fiskaltrust.Middleware.SCU.PL.PosNet" => new fiskaltrust.Middleware.SCU.PL.PosNet.ScuBootstrapper(),
+            _ => throw new NotSupportedException($"The SCU package '{package}' is not supported by the monolithic launcher. Supported SCU packages: {string.Join(", ", SupportedScus)}."),
+        };
+
         private sealed record Entry(Guid Id, string[] Urls, object Scu);
 
         private readonly LauncherConfiguration _launcherConfiguration;
@@ -173,7 +199,7 @@ namespace fiskaltrust.Launcher.Middleware
                 return;
             }
 
-            var bootstrapper = MiddlewarePackages.CreateScuBootstrapper(scuConfiguration.Package);
+            var bootstrapper = CreateScuBootstrapper(scuConfiguration.Package);
             var provider = _packages.Create(bootstrapper, scuConfiguration, scuConfiguration.Package);
             _disposables.Add((IDisposable)provider);
 

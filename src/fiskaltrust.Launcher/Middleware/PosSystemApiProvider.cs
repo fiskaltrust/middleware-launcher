@@ -35,7 +35,7 @@ public class PosSystemApiProvider : IHostedService
 
     public PosSystemApiProvider(ftCashBoxConfiguration cashBoxConfiguration, PackageServiceProviderFactory packages, IMiddlewareClientProvider middlewareClientProvider)
     {
-        _loggerFactory = PackageLogging.CreateFactory(MiddlewarePackages.PosSystemApi);
+        _loggerFactory = PackageLogging.CreateFactory("fiskaltrust.Api.PosSystem");
         _logger = _loggerFactory.CreateLogger<PosSystemApiProvider>();
         _cashBoxConfiguration = cashBoxConfiguration;
         _packages = packages;
@@ -151,12 +151,12 @@ public class PosSystemApiProvider : IHostedService
 
     private static PackageConfiguration GetHelper(ftCashBoxConfiguration cashBoxConfiguration)
     {
-        var helpers = cashBoxConfiguration.helpers?.Where(h => h.Package == MiddlewarePackages.LocalPosSystemApiHelper).ToList() ?? [];
+        var helpers = cashBoxConfiguration.helpers?.Where(h => h.Package == MiddlewareProvider.LocalPosSystemApiHelper).ToList() ?? [];
         return helpers.Count switch
         {
             1 => helpers[0],
-            0 => throw new InvalidOperationException($"The cashbox contains no {MiddlewarePackages.LocalPosSystemApiHelper} helper, which defines where the PosSystem API is served. Add it to the cashbox."),
-            _ => throw new InvalidOperationException($"Multiple {MiddlewarePackages.LocalPosSystemApiHelper} helpers found in the cashbox. Only one helper per cashbox is allowed."),
+            0 => throw new InvalidOperationException($"The cashbox contains no {MiddlewareProvider.LocalPosSystemApiHelper} helper, which defines where the PosSystem API is served. Add it to the cashbox."),
+            _ => throw new InvalidOperationException($"Multiple {MiddlewareProvider.LocalPosSystemApiHelper} helpers found in the cashbox. Only one helper per cashbox is allowed."),
         };
     }
 
