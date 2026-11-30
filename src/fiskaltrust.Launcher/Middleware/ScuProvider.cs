@@ -4,6 +4,7 @@ using fiskaltrust.ifPOS.v1.it;
 using fiskaltrust.ifPOS.v2.es;
 using fiskaltrust.ifPOS.v2.pl;
 using fiskaltrust.Launcher.Common.Configuration;
+using fiskaltrust.Launcher.Common.Extensions;
 using fiskaltrust.Launcher.Middleware.Signing;
 using fiskaltrust.Middleware.Abstractions;
 using fiskaltrust.storage.serialization.V0;
@@ -79,7 +80,7 @@ namespace fiskaltrust.Launcher.Middleware
             catch (Exception e)
             {
                 // The host does not start anything that comes after this provider and stops with this exception.
-                _logger.LogError(e, "Could not start the SCUs of the cashbox.");
+                _logger.CouldNotStartCashboxScus(e);
                 Dispose();
                 throw;
             }
@@ -104,7 +105,7 @@ namespace fiskaltrust.Launcher.Middleware
                 }
                 catch (Exception e)
                 {
-                    _logger.LogWarning(e, "Exception while disposing a package.");
+                    _logger.ExceptionWhileDisposingPackage(e);
                 }
             }
 
@@ -195,7 +196,7 @@ namespace fiskaltrust.Launcher.Middleware
 
             if (urls.Any(IsSigning))
             {
-                _logger.LogInformation("The package {Package} ({Id}) is hosted by the signing service and is not started, the queue connects to it directly.", scuConfiguration.Package, scuConfiguration.Id);
+                _logger.PackageHostedBySigningService(scuConfiguration.Package, scuConfiguration.Id);
                 return;
             }
 
@@ -210,7 +211,7 @@ namespace fiskaltrust.Launcher.Middleware
                 ?? throw new InvalidOperationException($"Could not resolve an SCU of a supported market from the package {scuConfiguration.Package}. (Currently supported are DE, IT, AT and PL)");
 
             _scus.Add(new Entry(scuConfiguration.Id, urls, scu));
-            _logger.LogInformation("Started package {Package} ({Id}).", scuConfiguration.Package, scuConfiguration.Id);
+            _logger.StartedMonolithicPackage(scuConfiguration.Package, scuConfiguration.Id);
         }
 
         private static bool IsSigning(string? url)

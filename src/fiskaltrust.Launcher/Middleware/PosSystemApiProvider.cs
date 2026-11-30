@@ -130,11 +130,11 @@ public class PosSystemApiProvider : IHostedService
         {
             await _app.StartAsync(cancellationToken);
 
-            _logger.LogInformation("The local PosSystem API is running on {Url}.", helperUri);
+            _logger.LocalPosSystemApiRunning(helperUri);
         }
         catch (Exception e) when (!cancellationToken.IsCancellationRequested)
         {
-            _logger.LogError(e, "Could not start the local PosSystem API.");
+            _logger.CouldNotStartLocalPosSystemApi(e);
             throw;
         }
     }

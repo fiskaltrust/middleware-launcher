@@ -2,6 +2,7 @@ using System.Text.Json;
 using fiskaltrust.Api.PosSystem.Core.Interfaces;
 using fiskaltrust.Api.PosSystem.Core.Models;
 using fiskaltrust.Launcher.Common.Configuration;
+using fiskaltrust.Launcher.Common.Extensions;
 using fiskaltrust.storage.serialization.V0;
 
 namespace fiskaltrust.Launcher.Middleware.Helipad
@@ -68,7 +69,7 @@ namespace fiskaltrust.Launcher.Middleware.Helipad
         /// </summary>
         protected override async Task ExecuteAsync(CancellationToken cancellationToken)
         {
-            _logger.LogInformation("Uploading the journals of the queue to Helipad every {Interval}.", _configuration.Interval);
+            _logger.UploadingJournalsToHelipadEveryInterval(_configuration.Interval);
 
             using var timer = new PeriodicTimer(_configuration.Interval);
             try
@@ -81,7 +82,7 @@ namespace fiskaltrust.Launcher.Middleware.Helipad
                     }
                     catch (Exception e) when (!cancellationToken.IsCancellationRequested)
                     {
-                        _logger.LogError(e, "Failed to process the upload to Helipad.");
+                        _logger.FailedToProcessHelipadUpload(e);
                     }
                 }
             }
@@ -109,16 +110,16 @@ namespace fiskaltrust.Launcher.Middleware.Helipad
 
             try
             {
-                _logger.LogInformation("Uploading the journals of the queue to Helipad before shutting down.");
+                _logger.UploadingJournalsToHelipadBeforeShutdown();
                 await ProcessUploadAsync(cancellationToken);
             }
             catch (OperationCanceledException)
             {
-                _logger.LogWarning("The final upload to Helipad was not finished before the shutdown timeout.");
+                _logger.FinalHelipadUploadNotFinished();
             }
             catch (Exception e)
             {
-                _logger.LogError(e, "Failed to process the final upload to Helipad.");
+                _logger.FailedToProcessFinalHelipadUpload(e);
             }
         }
 
@@ -132,7 +133,7 @@ namespace fiskaltrust.Launcher.Middleware.Helipad
             }
             catch (Exception e) when (!cancellationToken.IsCancellationRequested)
             {
-                _logger.LogWarning(e, "Error while pushing configuration data.");
+                _logger.ErrorPushingConfigurationData(e);
                 _configuration.StartRecordCount = _configuration.StartRecordCount / 2 + 1;
             }
 
@@ -165,11 +166,11 @@ namespace fiskaltrust.Launcher.Middleware.Helipad
             {
                 if (e is HelipadException helipadException)
                 {
-                    _logger.LogError(e, "Error while pushing entity data ({EntityKey}, {EntityValue}) - HttpStatusCode: {StatusCode}", entity.Key, entity.Value, helipadException.StatusCode);
+                    _logger.ErrorPushingEntityDataWithStatusCode(e, entity.Key, entity.Value, helipadException.StatusCode);
                 }
                 else
                 {
-                    _logger.LogError(e, "Error while pushing entity data ({EntityKey}, {EntityValue})", entity.Key, entity.Value);
+                    _logger.ErrorPushingEntityData(e, entity.Key, entity.Value);
                 }
 
                 // Smaller chunks are less likely to fail again.

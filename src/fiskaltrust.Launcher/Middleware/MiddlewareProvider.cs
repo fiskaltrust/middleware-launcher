@@ -8,6 +8,7 @@ using fiskaltrust.ifPOS.v2.be;
 using fiskaltrust.ifPOS.v2.es;
 using fiskaltrust.ifPOS.v2.pl;
 using fiskaltrust.Launcher.Common.Configuration;
+using fiskaltrust.Launcher.Common.Extensions;
 using fiskaltrust.Middleware.Abstractions;
 using fiskaltrust.Middleware.Localization.v2;
 using fiskaltrust.Middleware.Localization.v2.Interface;
@@ -71,7 +72,7 @@ namespace fiskaltrust.Launcher.Middleware
             catch (Exception e)
             {
                 // The host does not start anything that comes after this provider and stops with this exception.
-                _logger.LogError(e, "Could not start the packages of the cashbox.");
+                _logger.CouldNotStartCashboxPackages(e);
                 DisposePackages();
                 throw;
             }
@@ -98,7 +99,7 @@ namespace fiskaltrust.Launcher.Middleware
                 }
                 catch (Exception e)
                 {
-                    _logger.LogWarning(e, "Exception while disposing a package.");
+                    _logger.ExceptionWhileDisposingPackage(e);
                 }
             }
 
@@ -123,7 +124,7 @@ namespace fiskaltrust.Launcher.Middleware
                 client = new InProcessMiddlewareClientV1(StartQueueV1(queueConfiguration));
             }
 
-            _logger.LogInformation("Started package {Package} ({Id}).", queueConfiguration.Package, queueConfiguration.Id);
+            _logger.StartedMonolithicPackage(queueConfiguration.Package, queueConfiguration.Id);
             return client;
         }
 
@@ -174,7 +175,7 @@ namespace fiskaltrust.Launcher.Middleware
                 return;
             }
 
-            _logger.LogWarning("The helper package {Package} ({Id}) is not supported by the monolithic launcher and is skipped.", helperConfiguration.Package, helperConfiguration.Id);
+            _logger.HelperPackageSkipped(helperConfiguration.Package, helperConfiguration.Id);
         }
 
         private IServiceProvider Bootstrap(IMiddlewareBootstrapper bootstrapper, PackageConfiguration packageConfiguration, string loggingPackage, Action<IServiceCollection>? configureServices = null)
