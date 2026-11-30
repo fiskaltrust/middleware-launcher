@@ -42,6 +42,9 @@ jobs:
     environment: ${{ inputs.environment }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
+          token: ${{ secrets.MIDDLEWARE_READ_TOKEN }}
 
       - name: Download zip Package
         uses: actions/download-artifact@v4
@@ -62,7 +65,7 @@ jobs:
             Get-ChildItem "artifacts/scripts-*/*" | ForEach-Object { Rename-Item $_ $_.Name.Replace("fiskaltrust.Launcher.Scripts-", "") }
       
       - name: Deploy zip Packages
-        uses: fiskaltrust/middleware/.github/actions/deploy-v2-packages@main
+        uses: ./middleware/.github/actions/deploy-v2-packages
         with:
           directory: artifacts/package-${{ matrix.target }}
           destinationPath: ${{ matrix.target }}/fiskaltrust.Launcher/
@@ -72,7 +75,7 @@ jobs:
           subscriptionId: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Deploy Script Packages
-        uses: fiskaltrust/middleware/.github/actions/deploy-v2-packages@main
+        uses: ./middleware/.github/actions/deploy-v2-packages
         with:
           directory: artifacts/scripts-${{ matrix.target }}
           destinationPath: ${{ matrix.target }}/fiskaltrust.Launcher.Scripts/
