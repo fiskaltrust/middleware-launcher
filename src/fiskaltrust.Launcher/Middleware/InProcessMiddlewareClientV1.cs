@@ -53,6 +53,7 @@ namespace fiskaltrust.Launcher.Middleware
                     await stream.WriteAsync(response.Chunk.ToArray());
                 }
 
+                stream.Position = 0;
                 return (stream, "application/octet-stream", null);
             }
             catch (Exception ex)

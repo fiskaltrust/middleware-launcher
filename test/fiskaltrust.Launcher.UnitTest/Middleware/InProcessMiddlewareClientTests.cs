@@ -80,6 +80,35 @@ namespace fiskaltrust.Launcher.UnitTest.Middleware
         }
 
         [Fact]
+        public async Task JournalAsync_V1_ShouldReturnAStreamPositionedAtTheStart()
+        {
+            var pos = new Mock<IPOS>();
+            pos.Setup(p => p.JournalAsync(It.IsAny<JournalRequest>())).Returns(() => Chunks([1, 2], [3]));
+
+            var (data, _, _) = await V1(pos).JournalAsync(null!, new JournalRequest());
+
+            using var copy = new MemoryStream();
+            await data!.CopyToAsync(copy);
+            copy.ToArray().Should().Equal(1, 2, 3);
+        }
+
+        [Fact]
+        public async Task JournalAsync_V1_ShouldPassTypeFromAndToToTheQueue()
+        {
+            JournalRequest? received = null;
+            var pos = new Mock<IPOS>();
+            pos.Setup(p => p.JournalAsync(It.IsAny<JournalRequest>())).Returns((JournalRequest r) => { received = r; return Chunks([1]); });
+
+            await V1(pos).JournalAsync(null!, new JournalRequest { ftJournalType = 5, From = 10, To = 20, MaxChunkSize = 7 });
+
+            received!.ftJournalType.Should().Be(5);
+            received.From.Should().Be(10);
+            received.To.Should().Be(20);
+            received.MaxChunkSize.Should().Be(7);
+        }
+
+
+        [Fact]
         public async Task V1Operations_OfAV2Queue_ShouldReturnAnError()
         {
             var client = V2();
