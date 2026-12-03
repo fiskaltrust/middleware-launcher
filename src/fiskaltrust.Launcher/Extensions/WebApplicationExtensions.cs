@@ -27,17 +27,43 @@ namespace fiskaltrust.Launcher.Extensions
             app.MapMultiplePrefixed(_prefixes, "Sign", EndpointRouteBuilderExtensions.MapPost, async (ReceiptRequest req) => await pos.SignAsync(req));
             app.MapMultiplePrefixed(_prefixes, "Journal", EndpointRouteBuilderExtensions.MapPost, async ([FromQuery] long type, [FromQuery] long? from, [FromQuery] long? to) =>
             {
-                var pipe = new Pipe();
-                var journal = pos.JournalAsync(new JournalRequest { ftJournalType = type, From = from ?? 0, To = to ?? 0 });
-                // Throws if something failed in the request. Does not pop the first element
-                await journal.FirstOrDefaultAsync();
-                var _ = Task.Run(async () =>
+                var journal = pos.JournalAsync(new JournalRequest { ftJournalType = type, From = from ?? 0, To = to ?? 0 }).GetAsyncEnumerator();
+                bool hasChunk;
+                try
                 {
-                    await foreach (var j in journal)
+                    // Throws before the response starts if the request failed
+                    hasChunk = await journal.MoveNextAsync();
+                }
+                catch
+                {
+                    await journal.DisposeAsync();
+                    throw;
+                }
+
+                var pipe = new Pipe();
+                _ = Task.Run(async () =>
+                {
+                    try
                     {
-                        await pipe.Writer.WriteAsync(new ReadOnlyMemory<byte>(j.Chunk.ToArray()));
+                        await using (journal)
+                        {
+                            while (hasChunk)
+                            {
+                                var result = await pipe.Writer.WriteAsync(new ReadOnlyMemory<byte>(journal.Current.Chunk.ToArray()));
+                                if (result.IsCompleted)
+                                {
+                                    break;
+                                }
+                                hasChunk = await journal.MoveNextAsync();
+                            }
+                        }
+                        await pipe.Writer.CompleteAsync();
                     }
-                    await pipe.Writer.CompleteAsync();
+                    catch (Exception e)
+                    {
+                        app.Logger.LogError(e, "Failed to stream the journal (type 0x{JournalType:X}).", type);
+                        await pipe.Writer.CompleteAsync(e);
+                    }
                 });
                 return Results.Stream(pipe.Reader.AsStream());
             });
