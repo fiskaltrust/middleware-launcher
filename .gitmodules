@@ -1,0 +1,6 @@
+[submodule "middleware"]
+	path = middleware
+	url = https://github.com/fiskaltrust/middleware
+[submodule "possystem-api"]
+	path = possystem-api
+	url = https://github.com/fiskaltrust/service-possystem-api

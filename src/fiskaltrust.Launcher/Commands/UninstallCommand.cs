@@ -10,10 +10,14 @@ namespace fiskaltrust.Launcher.Commands
 {
     public class UninstallCommand : CommonCommand
     {
+        public Option<string?> ServiceNameOption { get; } = new("--service-name");
+
         public UninstallCommand() : base("uninstall")
         {
-            AddOption(new Option<string?>("--service-name"));
+            Options.Add(ServiceNameOption);
         }
+
+        public UninstallOptions BindUninstallOptions(ParseResult parseResult) => new(parseResult.GetValue(ServiceNameOption));
     }
 
     public class UninstallOptions

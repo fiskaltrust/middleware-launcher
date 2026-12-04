@@ -527,6 +527,59 @@ public static partial class LoggerExtensions
 
     #endregion
 
+    #region Monolithic
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Could not start the packages of the cashbox.")]
+    public static partial void CouldNotStartCashboxPackages(this ILogger logger, Exception? exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Could not start the SCUs of the cashbox.")]
+    public static partial void CouldNotStartCashboxScus(this ILogger logger, Exception? exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Exception while disposing a package.")]
+    public static partial void ExceptionWhileDisposingPackage(this ILogger logger, Exception? exception);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Started package {Package} ({Id}).")]
+    public static partial void StartedMonolithicPackage(this ILogger logger, string package, Guid id);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The package {Package} ({Id}) is hosted by the signing service and is not started, the queue connects to it directly.")]
+    public static partial void PackageHostedBySigningService(this ILogger logger, string package, Guid id);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The helper package {Package} ({Id}) is not supported by the monolithic launcher and is skipped.")]
+    public static partial void HelperPackageSkipped(this ILogger logger, string package, Guid id);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The local PosSystem API is running on {Url}.")]
+    public static partial void LocalPosSystemApiRunning(this ILogger logger, Uri url);
+
+    #endregion
+
+    #region Helipad Upload
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Uploading the journals of the queue to Helipad every {Interval}.")]
+    public static partial void UploadingJournalsToHelipadEveryInterval(this ILogger logger, TimeSpan interval);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Uploading the journals of the queue to Helipad before shutting down.")]
+    public static partial void UploadingJournalsToHelipadBeforeShutdown(this ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The final upload to Helipad was not finished before the shutdown timeout.")]
+    public static partial void FinalHelipadUploadNotFinished(this ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Failed to process the upload to Helipad.")]
+    public static partial void FailedToProcessHelipadUpload(this ILogger logger, Exception? exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Failed to process the final upload to Helipad.")]
+    public static partial void FailedToProcessFinalHelipadUpload(this ILogger logger, Exception? exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Error while pushing configuration data.")]
+    public static partial void ErrorPushingConfigurationData(this ILogger logger, Exception? exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Error while pushing entity data ({EntityKey}, {EntityValue}) - HttpStatusCode: {StatusCode}")]
+    public static partial void ErrorPushingEntityDataWithStatusCode(this ILogger logger, Exception? exception, long entityKey, string entityValue, System.Net.HttpStatusCode statusCode);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Error while pushing entity data ({EntityKey}, {EntityValue})")]
+    public static partial void ErrorPushingEntityData(this ILogger logger, Exception? exception, long entityKey, string entityValue);
+
+    #endregion
+
     #region General
 
     [LoggerMessage(Level = LogLevel.Error, Message = "An unhandled exception occurred.")]

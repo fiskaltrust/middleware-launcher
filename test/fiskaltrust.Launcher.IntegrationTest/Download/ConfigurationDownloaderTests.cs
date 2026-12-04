@@ -2,12 +2,9 @@
 using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
-using System.Threading;
 using System.Threading.Tasks;
 using fiskaltrust.Launcher.Common.Configuration;
 using fiskaltrust.Launcher.Download;
-using Moq;
-using Moq.Protected;
 using Xunit;
 using FluentAssertions;
 using Polly.Timeout;
@@ -29,24 +26,17 @@ namespace fiskaltrust.Launcher.IntegrationTest.Download
                 AccessToken = "test_token",
             };
 
-            var messageHandlerMock = new Mock<HttpMessageHandler>();
-            var callCount = 0;
-            messageHandlerMock.Protected()
-                .Setup<Task<HttpResponseMessage>>(
-                    "SendAsync",
-                    ItExpr.IsAny<HttpRequestMessage>(),
-                    ItExpr.IsAny<CancellationToken>())
-                .ReturnsAsync(() =>
+            StubHttpMessageHandler handler = null!;
+            handler = new StubHttpMessageHandler((_, _) =>
+            {
+                if (handler.CallCount <= 2)
                 {
-                    callCount++;
-                    if (callCount <= 2)
-                    {
-                        throw new HttpRequestException(); 
-                    }
-                    return new HttpResponseMessage(HttpStatusCode.OK); 
-                });
+                    throw new HttpRequestException();
+                }
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+            });
 
-            var httpClient = new HttpClient(messageHandlerMock.Object);
+            var httpClient = new HttpClient(handler);
             var downloader = new ConfigurationDownloader(config, httpClient);
 
             var clientCurve = ECDiffieHellman.Create();
@@ -54,7 +44,7 @@ namespace fiskaltrust.Launcher.IntegrationTest.Download
             var result = await downloader.DownloadConfigurationAsync(clientCurve);
 
             result.Should().BeTrue();  
-            callCount.Should().Be(3);
+            handler.CallCount.Should().Be(3);
         }
         
         [Fact]
@@ -71,19 +61,11 @@ namespace fiskaltrust.Launcher.IntegrationTest.Download
                 AccessToken = "test_token",
             };
 
-            var messageHandlerMock = new Mock<HttpMessageHandler>();
-            messageHandlerMock.Protected()
-                .Setup<Task<HttpResponseMessage>>(
-                    "SendAsync",
-                    ItExpr.IsAny<HttpRequestMessage>(),
-                    ItExpr.IsAny<CancellationToken>())
-                .Returns(() =>
-                {
-                    return Task.Delay(TimeSpan.FromSeconds(4))
-                        .ContinueWith(_ => new HttpResponseMessage(HttpStatusCode.OK));
-                });
+            var handler = new StubHttpMessageHandler((_, _) =>
+                Task.Delay(TimeSpan.FromSeconds(4))
+                    .ContinueWith(_ => new HttpResponseMessage(HttpStatusCode.OK)));
 
-            var httpClient = new HttpClient(messageHandlerMock.Object);
+            var httpClient = new HttpClient(handler);
             var downloader = new ConfigurationDownloader(config, httpClient);
 
             var clientCurve = ECDiffieHellman.Create();

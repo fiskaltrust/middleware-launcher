@@ -1,0 +1,114 @@
+using System.CommandLine;
+using System.CommandLine.Builder;
+using System.CommandLine.IO;
+using System.CommandLine.NamingConventionBinder;
+using System.CommandLine.Parsing;
+using fiskaltrust.Launcher.Commands;
+using fiskaltrust.Launcher.Common.Configuration;
+
+namespace fiskaltrust.Launcher.UnitTest.Cli
+{
+    /// <summary>
+    /// Backend for System.CommandLine 2.0.0-beta4 (the version before the update to 2.0.x).
+    ///
+    /// Builds the same command tree as <c>src/fiskaltrust.Launcher/Program.cs</c> had at that time, but instead of
+    /// running the real handlers it records which command was reached and which options the model binder
+    /// created for it.
+    ///
+    /// Use it by replacing <c>LauncherCli.cs</c> with this file in a checkout of the old version (see README.md).
+    /// </summary>
+    public class LauncherCli
+    {
+        public async Task<LauncherInvocation> InvokeAsync(params string[] args)
+        {
+            // Same argument preprocessing as Program.cs
+            var runCommand = new RunCommand();
+            if (!args.Any())
+            {
+                args = [runCommand.Name];
+            }
+
+            var subArguments = args.SkipWhile(a => a != "--").Skip(1).ToList();
+            args = args.TakeWhile(a => a != "--").ToArray();
+
+            LauncherInvocation? reached = null;
+
+            Task<int> Reached(string command, object options, LauncherConfiguration? configuration, string? launcherConfigurationFile, string? legacyConfigurationFile)
+            {
+                reached = new LauncherInvocation(0, "", command, options, configuration, launcherConfigurationFile, legacyConfigurationFile, subArguments);
+                return Task.FromResult(0);
+            }
+
+            Task<int> ReachedCommon(string command, CommonOptions common, object options)
+                => Reached(command, options, common.ArgsLauncherConfiguration, common.LauncherConfigurationFile, common.LegacyConfigurationFile);
+
+            // Same command tree as Program.cs
+            runCommand.Handler = CommandHandler.Create<CommonOptions, RunOptions>(
+                (common, options) => ReachedCommon("run", common, options));
+
+            var hostCommand = new HostCommand()
+            {
+                IsHidden = true,
+                Handler = CommandHandler.Create<fiskaltrust.Launcher.Commands.HostOptions>(
+                    options => Reached("host", options, null, null, null))
+            };
+
+            var installCommand = new InstallCommand()
+            {
+                Handler = CommandHandler.Create<CommonOptions, InstallOptions>(
+                    (common, options) => ReachedCommon("install", common, options))
+            };
+
+            var uninstallCommand = new UninstallCommand()
+            {
+                Handler = CommandHandler.Create<CommonOptions, UninstallOptions>(
+                    (common, options) => ReachedCommon("uninstall", common, options))
+            };
+
+            var doctorCommand = new DoctorCommand()
+            {
+                Handler = CommandHandler.Create<CommonOptions, DoctorOptions>(
+                    (common, options) => ReachedCommon("doctor", common, options))
+            };
+
+            // The config handlers are set by ConfigCommand itself, so they are replaced on the sub commands.
+            var configCommand = new ConfigCommand();
+            Command Sub(string name) => configCommand.Children.OfType<Command>().Single(c => c.Name == name);
+            Sub("set").Handler = CommandHandler.Create<ConfigSetOptions>(
+                options => Reached("config set", options, options.ArgsLauncherConfiguration, options.LauncherConfigurationFile, null));
+            Sub("get").Handler = CommandHandler.Create<ConfigGetOptions>(
+                options => Reached("config get", options, null, options.LauncherConfigurationFile, options.LegacyConfigurationFile));
+
+            var rootCommand = new RootCommand("Launcher for the fiskaltrust.Middleware")
+            {
+                runCommand,
+                hostCommand,
+                installCommand,
+                uninstallCommand,
+                configCommand,
+                doctorCommand,
+            };
+
+            var console = new TestConsole();
+            int exitCode;
+            try
+            {
+                exitCode = await new CommandLineBuilder(rootCommand)
+                    .UseHelp()
+                    .UseVersionOption()
+                    .Build()
+                    .InvokeAsync(args, console);
+            }
+            catch (Exception e)
+            {
+                return new LauncherInvocation(1, e.Message, null, null, null, null, null, subArguments) { UnhandledException = e };
+            }
+
+            var output = console.Out.ToString() + console.Error.ToString();
+
+            return reached is null
+                ? new LauncherInvocation(exitCode, output, null, null, null, null, null, subArguments)
+                : reached with { ExitCode = exitCode, Output = output };
+        }
+    }
+}

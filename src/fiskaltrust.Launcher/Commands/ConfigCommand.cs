@@ -1,5 +1,4 @@
 using System.CommandLine;
-using System.CommandLine.NamingConventionBinder;
 using DiffPlex.DiffBuilder;
 using DiffPlex.DiffBuilder.Model;
 using fiskaltrust.Launcher.Common.Configuration;
@@ -18,39 +17,84 @@ namespace fiskaltrust.Launcher.Commands
 
     public class ConfigCommand : Command
     {
+        // These select which files the `set` and `get` subcommands operate on, so they must be passed
+        // before the subcommand (`config --launcher-configuration-file <file> set ...`). Options after the
+        // subcommand are the properties to set or get.
+        public Option<string> LauncherConfigurationFileOption { get; } = new("--launcher-configuration-file")
+        {
+            DefaultValueFactory = _ => Paths.LauncherConfigurationFileName
+        };
+        public Option<string> LegacyConfigurationFileOption { get; } = new("--legacy-configuration-file")
+        {
+            DefaultValueFactory = _ => Paths.LegacyConfigurationFileName
+        };
+
+        public ConfigSetCommand SetCommand { get; } = new();
+        public ConfigGetCommand GetCommand { get; } = new();
+
         public ConfigCommand() : base("config")
         {
-            AddOption(new Option<string?>("--launcher-version"));
+            Options.Add(new Option<string?>("--launcher-version"));
 
-            AddOption(new Option<Guid?>("--cashbox-id"));
-            AddOption(new Option<string?>("--access-token"));
-            AddOption(new Option<bool>("--sandbox"));
-            AddOption(new Option<string?>("--log-folder"));
-
-            var logLevelOption = new Option<LogLevel?>("--log-level", "Set the log level of the application.");
-            logLevelOption.AddAlias("-v");
-            logLevelOption.AddAlias("--verbosity");
-            AddOption(logLevelOption);
-
-            AddOption(new Option<string>("--launcher-configuration-file", getDefaultValue: () => Paths.LauncherConfigurationFileName));
-            AddOption(new Option<string>("--legacy-configuration-file", getDefaultValue: () => Paths.LegacyConfigurationFileName));
-
-            AddCommand(new ConfigSetCommand()
+            Options.Add(new Option<Guid?>("--cashbox-id"));
+            Options.Add(new Option<string?>("--access-token"));
+            Options.Add(new Option<bool>("--sandbox"));
+            Options.Add(new Option<string?>("--log-folder"));
+            Options.Add(new Option<LogLevel?>("--log-level", "-v", "--verbosity")
             {
-                Handler = CommandHandler.Create<ConfigSetOptions>(ConfigSetHandler.HandleAsync)
+                Description = "Set the log level of the application."
             });
-            AddCommand(new ConfigGetCommand()
-            {
-                Handler = CommandHandler.Create<ConfigGetOptions>(ConfigGetHandler.HandleAsync)
-            });
+
+            Options.Add(LauncherConfigurationFileOption);
+            Options.Add(LegacyConfigurationFileOption);
+
+            SetCommand.SetAction(parseResult => ConfigSetHandler.HandleAsync(BindSetOptions(parseResult)));
+            Subcommands.Add(SetCommand);
+
+            GetCommand.SetAction(parseResult => ConfigGetHandler.HandleAsync(BindGetOptions(parseResult)));
+            Subcommands.Add(GetCommand);
         }
+
+        public ConfigSetOptions BindSetOptions(ParseResult parseResult) => new(
+            SetCommand.BindLauncherConfiguration(parseResult),
+            parseResult.GetValue(LauncherConfigurationFileOption)!);
+
+        public ConfigGetOptions BindGetOptions(ParseResult parseResult) => new()
+        {
+            AccessToken = parseResult.GetValue(GetCommand.AccessTokenOption),
+            CashBoxConfigurationFile = parseResult.GetValue(GetCommand.CashboxConfigurationFileOption),
+            LauncherConfigurationFile = parseResult.GetValue(LauncherConfigurationFileOption),
+            LegacyConfigurationFile = parseResult.GetValue(LegacyConfigurationFileOption),
+        };
     }
 
     public class ConfigSetCommand : RunCommand
     {
+        public Option<SemanticVersioning.Range?> LauncherVersionOption { get; } = new("--launcher-version")
+        {
+            CustomParser = result =>
+            {
+                var value = result.Tokens.Single().Value;
+                if (SemanticVersioning.Range.TryParse(value, out var range))
+                {
+                    return range;
+                }
+
+                result.AddError($"Cannot parse argument '{value}' for option '--launcher-version' as a version range.");
+                return null;
+            }
+        };
+
         public ConfigSetCommand() : base("set", false)
         {
-            AddOption(new Option<SemanticVersioning.Range?>("--launcher-version", parseArgument: arg => SemanticVersioning.Range.Parse(arg.Tokens.Single().Value)));
+            Options.Add(LauncherVersionOption);
+        }
+
+        public override LauncherConfiguration BindLauncherConfiguration(ParseResult parseResult)
+        {
+            var configuration = base.BindLauncherConfiguration(parseResult);
+            configuration.LauncherVersion = parseResult.GetValue(LauncherVersionOption);
+            return configuration;
         }
     }
 
@@ -190,10 +234,13 @@ namespace fiskaltrust.Launcher.Commands
 
     public class ConfigGetCommand : Command
     {
+        public Option<string?> AccessTokenOption { get; } = new("--access-token");
+        public Option<string?> CashboxConfigurationFileOption { get; } = new("--cashbox-configuration-file");
+
         public ConfigGetCommand() : base("get")
         {
-            AddOption(new Option<string?>("--access-token"));
-            AddOption(new Option<string?>("--cashbox-configuration-file"));
+            Options.Add(AccessTokenOption);
+            Options.Add(CashboxConfigurationFileOption);
         }
     }
 

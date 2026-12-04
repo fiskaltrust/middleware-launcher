@@ -24,21 +24,17 @@ var rootCommand = new RootCommand("Updater for the fiskaltrust.Launcher")
   launcherConfigurationFile
 };
 
-rootCommand.SetHandler(async (context) =>
-{
-    var token = context.GetCancellationToken();
-    context.ExitCode = await RootCommandHandler(
-        context.ParseResult.GetValueForOption(processIdOption),
-        context.ParseResult.GetValueForOption(fromOption)!,
-        context.ParseResult.GetValueForOption(toOption)!,
-        context.ParseResult.GetValueForOption(launcherConfiguration)!,
-        context.ParseResult.GetValueForOption(launcherConfigurationFile),
-        context.GetCancellationToken());
-});
+rootCommand.SetAction((parseResult, cancellationToken) => RootCommandHandler(
+    parseResult.GetValue(processIdOption),
+    parseResult.GetValue(fromOption)!,
+    parseResult.GetValue(toOption)!,
+    parseResult.GetValue(launcherConfiguration)!,
+    parseResult.GetValue(launcherConfigurationFile),
+    cancellationToken));
 
 Console.OutputEncoding = Encoding.UTF8;
 
-return await rootCommand.InvokeAsync(args);
+return await rootCommand.Parse(args).InvokeAsync();
 
 async static Task<int> RootCommandHandler(int processId, string from, string to, string launcherConfigurationBase64, string? launcherConfigurationFile, CancellationToken cancellationToken)
 {

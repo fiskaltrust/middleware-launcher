@@ -30,15 +30,34 @@ namespace fiskaltrust.Launcher.Commands
 {
     public class HostCommand : Command
     {
+        public Option<string> PlebeianConfigurationOption { get; } = new("--plebeian-configuration");
+#if DEBUG
+        public Option<bool> DebuggingOption { get; } = new("--debugging");
+#endif
+        public Option<string> LauncherConfigurationOption { get; } = new("--launcher-configuration");
+        public Option<bool> NoProcessHostServiceOption { get; } = new("--no-process-host-service")
+        {
+            DefaultValueFactory = _ => false
+        };
+
         public HostCommand() : base("host")
         {
-            AddOption(new Option<string>("--plebeian-configuration"));
+            Options.Add(PlebeianConfigurationOption);
 #if DEBUG
-            AddOption(new Option<bool>("--debugging"));
+            Options.Add(DebuggingOption);
 #endif
-            AddOption(new Option<string>("--launcher-configuration"));
-            AddOption(new Option<bool>("--no-process-host-service", getDefaultValue: () => false));
+            Options.Add(LauncherConfigurationOption);
+            Options.Add(NoProcessHostServiceOption);
         }
+
+        public HostOptions BindHostOptions(ParseResult parseResult) => new(
+            parseResult.GetValue(LauncherConfigurationOption)!,
+            parseResult.GetValue(PlebeianConfigurationOption)!,
+            parseResult.GetValue(NoProcessHostServiceOption)
+#if DEBUG
+            , parseResult.GetValue(DebuggingOption)
+#endif
+        );
     }
 
     public class HostOptions

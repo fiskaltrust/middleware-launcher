@@ -177,6 +177,10 @@ namespace fiskaltrust.Launcher.Common.Configuration
         [JsonPropertyName("useLegacyDataProtection")]
         public bool? UseLegacyDataProtection { get => WithDefault(_useLegacyDataProtection, false); set => _useLegacyDataProtection = value; }
 
+        private bool? _useMonolithicLauncher;
+        [JsonPropertyName("useMonolithicLauncher")]
+        public bool? UseMonolithicLauncher { get => WithDefault(_useMonolithicLauncher, false); set => _useMonolithicLauncher = value; }
+
         private SemanticVersioning.Range? _launcherVersion = null;
         [JsonPropertyName("launcherVersion")]
         [JsonConverter(typeof(SemVersionConverter))]
