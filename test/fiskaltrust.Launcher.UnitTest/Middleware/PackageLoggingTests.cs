@@ -1,4 +1,3 @@
-using fiskaltrust.Api.PosSystem.Core.Interfaces;
 using fiskaltrust.ifPOS.v1;
 using fiskaltrust.Launcher.Common.Configuration;
 using fiskaltrust.Launcher.Configuration;
@@ -9,7 +8,6 @@ using fiskaltrust.Launcher.Middleware.LocalPosSystemApi;
 using fiskaltrust.Middleware.Abstractions;
 using fiskaltrust.storage.serialization.V0;
 using FluentAssertions;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -198,47 +196,27 @@ namespace fiskaltrust.Launcher.UnitTest.Middleware
         }
 
         [Fact]
-        public async Task PosSystemApi_ShouldLabelTheLogsOfTheApiAndItsServices()
+        public void PosSystemApiLabel_ShouldLabelTheEventsOfTheApiByTheirCategory()
         {
-            var port = GetFreePort();
-            var launcher = Launcher();
-            var cashBox = CashBox();
-            cashBox.helpers = [new PackageConfiguration { Id = Guid.NewGuid(), Package = MiddlewareProvider.LocalPosSystemApiHelper, Url = [$"rest://localhost:{port}/possystem"], Configuration = new Dictionary<string, object>() }];
-            var clientProvider = new Mock<IMiddlewareClientProvider>();
-            clientProvider.Setup(p => p.Client).Returns(Mock.Of<IMiddlewareClient>());
-            var provider = new PosSystemApiProvider(
-                cashBox,
-                new PackageServiceProviderFactory(launcher, cashBox.Serialize()),
-                clientProvider.Object);
+            var logger = new LoggerConfiguration()
+                .MinimumLevel.Verbose()
+                .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+                .Enrich.With<PosSystemApiLabelEnricher>()
+                .WriteTo.Sink(Sink)
+                .CreateLogger();
+            using var factory = new Serilog.Extensions.Logging.SerilogLoggerFactory(logger);
 
-            await provider.StartAsync(CancellationToken.None);
-            await provider.StopAsync(CancellationToken.None);
+            factory.CreateLogger("fiskaltrust.Api.PosSystem.Core.PosSystemApiCore").LogInformation("from the core");
+            factory.CreateLogger(typeof(LocalPosSystemApiExtensions)).LogInformation("from the launcher");
+            factory.CreateLogger("fiskaltrust.Launcher.Middleware.MiddlewareProvider").LogInformation("from the middleware");
+            factory.CreateLogger("Microsoft.Hosting.Lifetime").LogInformation("from the host");
+            factory.CreateLogger("Microsoft.Hosting.Lifetime").LogWarning("warning from the host");
 
-            LogEvent[] events;
-            lock (Sink.Events)
-            {
-                events = Sink.Events.ToArray();
-            }
-
-            // The provider logs through its own logger, ASP.NET and the other services of the API through the factory that is registered in the container.
-            events.Any(e => e.RenderMessage().StartsWith("The local PosSystem API is running on")).Should().BeTrue();
-            events.Any(e => e.Properties.TryGetValue("SourceContext", out var source) && source.ToString().Contains("Microsoft.")).Should().BeTrue();
-            events.Where(e => !e.Properties.TryGetValue("EnrichedPackage", out var package) || ((ScalarValue)package).Value as string != " fiskaltrust.Api.PosSystem")
-                .Select(e => e.RenderMessage()).Should().BeEmpty();
-        }
-
-        private static int GetFreePort()
-        {
-            var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-            listener.Start();
-            try
-            {
-                return ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
-            }
-            finally
-            {
-                listener.Stop();
-            }
+            Sink.PackageOf("from the core").Should().Be(" fiskaltrust.Api.PosSystem");
+            Sink.PackageOf("from the launcher").Should().Be(" fiskaltrust.Api.PosSystem");
+            Sink.PackageOf("from the middleware").Should().BeNull();
+            Sink.HasMessageStartingWith("from the host").Should().BeFalse("the level overrides of the launcher still apply");
+            Sink.PackageOf("warning from the host").Should().BeNull();
         }
 
         private const string StartMessage = "Uploading the journals of the queue to Helipad every";

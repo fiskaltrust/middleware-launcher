@@ -163,7 +163,7 @@ namespace fiskaltrust.Launcher.Middleware
 
         private void SkipHelper(PackageConfiguration helperConfiguration)
         {
-            // The PosSystem API is started by the PosSystemApiProvider, as it needs the queue to be started.
+            // The PosSystem API is served by the web server of the host, which starts after this provider and so needs the queue to be started.
             if (helperConfiguration.Package == LocalPosSystemApiHelper)
             {
                 return;

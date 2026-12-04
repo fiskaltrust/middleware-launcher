@@ -5,6 +5,7 @@ using fiskaltrust.Launcher.Common.Extensions;
 using fiskaltrust.Launcher.Commands.Helpers;
 using fiskaltrust.Launcher.Constants;
 using fiskaltrust.Launcher.Middleware.Helipad;
+using fiskaltrust.Launcher.Middleware.LocalPosSystemApi;
 using fiskaltrust.Launcher.Middleware;
 using Microsoft.Extensions.Hosting.WindowsServices;
 
@@ -99,28 +100,25 @@ namespace fiskaltrust.Launcher.Commands
 
             StartupLogging(commonProperties, logger);
 
-            var builder = Host.CreateDefaultBuilder()
-                .UseSerilog()
-                .ConfigureServices((_, services) =>
-                {
-                    services.Configure<Microsoft.Extensions.Hosting.HostOptions>(opts => opts.ShutdownTimeout = TimeSpan.FromSeconds(30));
-                    services.AddSingleton(_ => commonProperties.LauncherConfiguration);
+            var builder = WebApplication.CreateBuilder();
 
-                    services.AddSingleton(_ => commonProperties.CashboxConfiguration);
+            builder.Host.UseSerilog();
 
-                    // The host starts the hosted services in the order they are registered and does not start the next one if a start fails:
-                    // packages, then the Helipad uploader, then the PosSystem API.
-                    services.AddMiddlewareProvider();
-                    services.AddHelipadUploader(commonProperties.LauncherConfiguration, commonProperties.CashboxConfiguration);
-                    services.AddSingleton<PosSystemApiProvider>();
-                    services.AddHostedService(sp => sp.GetRequiredService<PosSystemApiProvider>());
+            builder.Services.Configure<Microsoft.Extensions.Hosting.HostOptions>(opts => opts.ShutdownTimeout = TimeSpan.FromSeconds(45));
+            builder.Services.AddSingleton(commonProperties.LauncherConfiguration);
+            builder.Services.AddSingleton(commonProperties.CashboxConfiguration);
 
-                });
-
-            using var host = builder.Build();
+            // The host starts the hosted services in the order they are registered and does not start the next one if a start fails:
+            // packages, then the Helipad uploader. The web server serving the PosSystem API is always the last one.
+            builder.Services.AddMiddlewareProvider();
+            builder.Services.AddHelipadUploader(commonProperties.LauncherConfiguration, commonProperties.CashboxConfiguration);
+            builder.Services.AddLocalPosSystemApi();
 
             try
             {
+                using var host = builder.Build();
+                host.UseLocalPosSystemApi();
+
                 var stopping = runServices.Lifetime.ApplicationLifetime.ApplicationStopping;
 
                 await host.StartAsync(stopping);

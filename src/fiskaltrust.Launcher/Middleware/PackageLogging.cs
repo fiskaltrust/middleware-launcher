@@ -1,3 +1,5 @@
+using Serilog.Core;
+using Serilog.Events;
 using Serilog.Extensions.Logging;
 
 namespace fiskaltrust.Launcher.Middleware
@@ -21,6 +23,25 @@ namespace fiskaltrust.Launcher.Middleware
             // Like the process host service, a leading space separates the package from what precedes it in the output template.
             var logger = Serilog.Log.Logger.ForContext(PackageProperty, " " + package);
             return new SerilogLoggerFactory(logger, dispose: false);
+        }
+    }
+
+    /// <summary>
+    /// Labels the events of the local PosSystem API, which runs on the host of the launcher and so has no logger factory of its own, by the
+    /// category they are logged under. It has to be added to the root logger, which sees the events with their <c>SourceContext</c>.
+    /// </summary>
+    public class PosSystemApiLabelEnricher : ILogEventEnricher
+    {
+        private static readonly string[] CategoryPrefixes = ["fiskaltrust.Api.PosSystem", "fiskaltrust.Launcher.Middleware.LocalPosSystemApi"];
+
+        public void Enrich(LogEvent logEvent, ILogEventPropertyFactory propertyFactory)
+        {
+            if (logEvent.Properties.TryGetValue(Serilog.Core.Constants.SourceContextPropertyName, out var context)
+                && context is ScalarValue { Value: string category }
+                && CategoryPrefixes.Any(prefix => category.StartsWith(prefix, StringComparison.Ordinal)))
+            {
+                logEvent.AddPropertyIfAbsent(propertyFactory.CreateProperty(PackageLogging.PackageProperty, " fiskaltrust.Api.PosSystem"));
+            }
         }
     }
 }

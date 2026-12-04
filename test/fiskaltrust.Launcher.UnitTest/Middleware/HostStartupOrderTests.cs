@@ -2,8 +2,10 @@ using fiskaltrust.Launcher.Common.Configuration;
 using fiskaltrust.Launcher.Extensions;
 using fiskaltrust.Launcher.Middleware;
 using fiskaltrust.Launcher.Middleware.Helipad;
+using fiskaltrust.Launcher.Middleware.LocalPosSystemApi;
 using fiskaltrust.storage.serialization.V0;
 using FluentAssertions;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Moq;
@@ -11,8 +13,8 @@ using Moq;
 namespace fiskaltrust.Launcher.UnitTest.Middleware
 {
     /// <summary>
-    /// The monolithic launcher lets the host order the startup: the packages, the Helipad uploader and the PosSystem API are hosted services
-    /// that are registered in this order. These tests use the registration of the launcher with a cashbox that cannot be started.
+    /// The monolithic launcher lets the host order the startup: the packages and the Helipad uploader are hosted services that are registered in this order,
+    /// and the web server serving the PosSystem API starts last. These tests use the registration of the launcher with a cashbox that cannot be started.
     /// </summary>
     [Collection(nameof(GlobalLoggerCollection))]
     public class HostStartupOrderTests
@@ -48,7 +50,7 @@ namespace fiskaltrust.Launcher.UnitTest.Middleware
             ftCashBoxId = _cashBoxId,
             ftQueues = [new PackageConfiguration { Id = Guid.NewGuid(), Package = "fiskaltrust.Middleware.Queue.Unknown", Configuration = new Dictionary<string, object>() }],
             ftSignaturCreationDevices = [],
-            helpers = [],
+            helpers = [new PackageConfiguration { Id = Guid.NewGuid(), Package = MiddlewareProvider.LocalPosSystemApiHelper, Url = ["rest://localhost:1500/possystem"], Configuration = new Dictionary<string, object>() }],
         };
 
         private static (IHost Host, RecordingHostedService After) Build()
@@ -57,20 +59,17 @@ namespace fiskaltrust.Launcher.UnitTest.Middleware
             var cashBox = UnstartableCashBox();
             var after = new RecordingHostedService();
 
-            var host = new HostBuilder()
-                .ConfigureServices(services =>
-                {
-                    services.AddLogging();
-                    services.AddSingleton(launcher);
-                    services.AddSingleton(cashBox);
+            var builder = WebApplication.CreateBuilder();
+            builder.Services.AddSingleton(launcher);
+            builder.Services.AddSingleton(cashBox);
 
-                    services.AddMiddlewareProvider();
-                    services.AddHelipadUploader(launcher, cashBox);
-                    services.AddSingleton<PosSystemApiProvider>();
-                    services.AddHostedService(sp => sp.GetRequiredService<PosSystemApiProvider>());
-                    services.AddHostedService(_ => after);
-                })
-                .Build();
+            builder.Services.AddMiddlewareProvider();
+            builder.Services.AddHelipadUploader(launcher, cashBox);
+            builder.Services.AddLocalPosSystemApi();
+            builder.Services.AddHostedService(_ => after);
+
+            var host = builder.Build();
+            host.UseLocalPosSystemApi();
 
             return (host, after);
         }
@@ -107,7 +106,9 @@ namespace fiskaltrust.Launcher.UnitTest.Middleware
 
             var hostedServices = host.Services.GetServices<IHostedService>().ToList();
 
-            hostedServices.Select(s => s.GetType()).Should().ContainInOrder(typeof(ScuProvider), typeof(MiddlewareProvider), typeof(HelipadUploader), typeof(PosSystemApiProvider));
+            hostedServices.Select(s => s.GetType()).Should().ContainInOrder(typeof(ScuProvider), typeof(MiddlewareProvider), typeof(HelipadUploader), typeof(RecordingHostedService));
+            // The web server serving the PosSystem API is the last one, so it starts after everything it needs.
+            hostedServices.Last().GetType().Name.Should().Be("GenericWebHostService");
         }
 
         [Fact]

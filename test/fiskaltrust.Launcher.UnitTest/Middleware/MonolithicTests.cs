@@ -4,10 +4,8 @@ using fiskaltrust.Launcher.Middleware;
 using fiskaltrust.Launcher.Middleware.LocalPosSystemApi;
 using fiskaltrust.storage.serialization.V0;
 using FluentAssertions;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using Moq;
 using fiskaltrust.Api.PosSystem.Core.Models;
 
 namespace fiskaltrust.Launcher.UnitTest.Middleware
@@ -46,7 +44,7 @@ namespace fiskaltrust.Launcher.UnitTest.Middleware
         {
             var helper = Helper();
 
-            var options = Local(CashBox(helper), helper, sandbox: true);
+            var options = Local(CashBox(helper), sandbox: true);
 
             options.CashBoxId.Should().Be(_cashBoxId);
             options.AccessToken.Should().Be("token");
@@ -63,7 +61,7 @@ namespace fiskaltrust.Launcher.UnitTest.Middleware
         {
             var helper = Helper();
 
-            var options = Local(CashBox(helper), helper, sandbox: false);
+            var options = Local(CashBox(helper), sandbox: false);
 
             options.Sandbox.Should().BeFalse();
             options.PosSystemApiCloudUri.Should().Be(new Uri(PosSystemApiCoreLocalConfigureOptions.PosSystemApiCloudUriProduction));
@@ -75,7 +73,7 @@ namespace fiskaltrust.Launcher.UnitTest.Middleware
         {
             var helper = Helper();
 
-            var core = Provider(CashBox(helper), helper, sandbox: false).GetRequiredService<IOptions<PosSystemApiCoreOptions>>().Value;
+            var core = Provider(CashBox(helper), sandbox: false).GetRequiredService<IOptions<PosSystemApiCoreOptions>>().Value;
 
             core.Sandbox.Should().BeFalse();
             core.LauncherEnvironment.Should().Be(LauncherEnvironments.Local);
@@ -93,7 +91,7 @@ namespace fiskaltrust.Launcher.UnitTest.Middleware
                 ["DatabasePath"] = "/data/pos.sqlite",
             });
 
-            var provider = Provider(CashBox(helper), helper);
+            var provider = Provider(CashBox(helper));
             var options = provider.GetRequiredService<IOptions<PosSystemApiCoreLocalOptions>>().Value;
 
             options.LocalPosSystemApiHelperUrl.Should().Be("http://0.0.0.0:9999/api");
@@ -104,19 +102,19 @@ namespace fiskaltrust.Launcher.UnitTest.Middleware
         }
 
         [Fact]
-        public async Task Start_NoHelper_ShouldThrow()
+        public void Options_NoHelper_ShouldThrow()
         {
-            var act = () => StartProvider(CashBox());
+            var act = () => Local(CashBox());
 
-            (await act.Should().ThrowAsync<InvalidOperationException>()).WithMessage($"*no {MiddlewareProvider.LocalPosSystemApiHelper} helper*");
+            act.Should().Throw<InvalidOperationException>().WithMessage($"*no {MiddlewareProvider.LocalPosSystemApiHelper} helper*");
         }
 
         [Fact]
-        public async Task Start_MultipleHelpers_ShouldThrow()
+        public void Options_MultipleHelpers_ShouldThrow()
         {
-            var act = () => StartProvider(CashBox(Helper(), Helper()));
+            var act = () => Local(CashBox(Helper(), Helper()));
 
-            (await act.Should().ThrowAsync<InvalidOperationException>()).WithMessage("*Multiple*");
+            act.Should().Throw<InvalidOperationException>().WithMessage("*Multiple*");
         }
 
         [Fact]
@@ -126,7 +124,7 @@ namespace fiskaltrust.Launcher.UnitTest.Middleware
             var cashBox = CashBox(helper);
             cashBox.ftQueues = [];
 
-            var act = () => Local(cashBox, helper);
+            var act = () => Local(cashBox);
 
             act.Should().Throw<InvalidOperationException>().WithMessage("*one queue*");
         }
@@ -136,29 +134,21 @@ namespace fiskaltrust.Launcher.UnitTest.Middleware
         {
             var helper = Helper(urls: []);
 
-            var act = () => Local(CashBox(helper), helper);
+            var act = () => Local(CashBox(helper));
 
             act.Should().Throw<InvalidOperationException>().WithMessage("*no url configured*");
         }
 
-        private static ServiceProvider Provider(ftCashBoxConfiguration cashBox, PackageConfiguration helper, bool sandbox = true)
-        {
-            var factory = new PackageServiceProviderFactory(Launcher(sandbox), cashBox.Serialize());
-            var configuration = new ConfigurationBuilder()
-                .AddInMemoryCollection(factory.ProcessConfiguration(helper).Select(entry => new KeyValuePair<string, string?>(entry.Key, entry.Value?.ToString())))
-                .Build();
-
-            return new ServiceCollection()
-                .AddSingleton<IConfiguration>(configuration)
-                .AddLocalPosSystemApiOptions(helper.Id)
+        private static ServiceProvider Provider(ftCashBoxConfiguration cashBox, bool sandbox = true) =>
+            new ServiceCollection()
+                .AddSingleton(Launcher(sandbox))
+                .AddSingleton(cashBox)
+                .AddSingleton(new PackageServiceProviderFactory(Launcher(sandbox), cashBox.Serialize()))
+                .AddLocalPosSystemApi()
                 .BuildServiceProvider();
-        }
 
-        private static PosSystemApiCoreLocalOptions Local(ftCashBoxConfiguration cashBox, PackageConfiguration helper, bool sandbox = true) =>
-            Provider(cashBox, helper, sandbox).GetRequiredService<IOptions<PosSystemApiCoreLocalOptions>>().Value;
-
-        private static Task StartProvider(ftCashBoxConfiguration cashBox) =>
-            new PosSystemApiProvider(cashBox, new PackageServiceProviderFactory(Launcher(), cashBox.Serialize()), Mock.Of<IMiddlewareClientProvider>()).StartAsync(CancellationToken.None);
+        private static PosSystemApiCoreLocalOptions Local(ftCashBoxConfiguration cashBox, bool sandbox = true) =>
+            Provider(cashBox, sandbox).GetRequiredService<IOptions<PosSystemApiCoreLocalOptions>>().Value;
     }
 
     public class ScuProviderPackagesTests

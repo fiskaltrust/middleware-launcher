@@ -550,9 +550,6 @@ public static partial class LoggerExtensions
     [LoggerMessage(Level = LogLevel.Information, Message = "The local PosSystem API is running on {Url}.")]
     public static partial void LocalPosSystemApiRunning(this ILogger logger, Uri url);
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "Could not start the local PosSystem API.")]
-    public static partial void CouldNotStartLocalPosSystemApi(this ILogger logger, Exception? exception);
-
     #endregion
 
     #region Helipad Upload

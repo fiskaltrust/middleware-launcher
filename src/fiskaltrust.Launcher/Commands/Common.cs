@@ -9,6 +9,7 @@ using fiskaltrust.Launcher.Download;
 using fiskaltrust.Launcher.Extensions;
 using fiskaltrust.Launcher.Helpers;
 using fiskaltrust.Launcher.Logging;
+using fiskaltrust.Launcher.Middleware;
 using fiskaltrust.Launcher.ServiceInstallation;
 using fiskaltrust.storage.serialization.V0;
 using Microsoft.AspNetCore.DataProtection;
@@ -220,6 +221,7 @@ namespace fiskaltrust.Launcher.Commands
                 .AddFileLoggingConfiguration(launcherConfiguration,
                     new[] { "fiskaltrust.Launcher", launcherConfiguration.CashboxId?.ToString() })
                 .Enrich.FromLogContext()
+                .Enrich.With<PosSystemApiLabelEnricher>()
                 .CreateLogger();
 
             logger = Log.Logger.ToDotnetLogger();
