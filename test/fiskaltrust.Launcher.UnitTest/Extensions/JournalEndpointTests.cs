@@ -18,8 +18,10 @@ namespace fiskaltrust.Launcher.UnitTest.Extensions
             private readonly Exception? _failureBeforeFirstChunk;
             private readonly Exception? _failureAfterFirstChunk;
             private readonly Task _failureAfterFirstChunkGate;
+            private readonly TaskCompletionSource _completed = new(TaskCreationOptions.RunContinuationsAsynchronously);
             private int _runs;
             private int _completedRuns;
+            private int _yielded;
 
             public JournalPos(byte[][] chunks, Exception? failureBeforeFirstChunk = null, Exception? failureAfterFirstChunk = null, Task? failureAfterFirstChunkGate = null)
             {
@@ -32,6 +34,10 @@ namespace fiskaltrust.Launcher.UnitTest.Extensions
             public int Runs => _runs;
 
             public int CompletedRuns => _completedRuns;
+
+            public int Yielded => _yielded;
+
+            public Task Completed => _completed.Task;
 
             public async IAsyncEnumerable<JournalResponse> JournalAsync(JournalRequest request)
             {
@@ -51,12 +57,14 @@ namespace fiskaltrust.Launcher.UnitTest.Extensions
                             await _failureAfterFirstChunkGate;
                             throw _failureAfterFirstChunk;
                         }
+                        Interlocked.Increment(ref _yielded);
                         yield return new JournalResponse { Chunk = _chunks[i].ToList() };
                     }
                 }
                 finally
                 {
                     Interlocked.Increment(ref _completedRuns);
+                    _completed.TrySetResult();
                 }
             }
 
@@ -125,6 +133,25 @@ namespace fiskaltrust.Launcher.UnitTest.Extensions
             await response.Content.ReadAsByteArrayAsync(cts.Token);
 
             pos.CompletedRuns.Should().Be(pos.Runs);
+        }
+
+        [Fact]
+        public async Task Journal_ClientAbortsTheDownload_ShouldStopAndDisposeTheJournal()
+        {
+            var chunks = Enumerable.Range(0, 200).Select(_ => new byte[100_000]).ToArray();
+            var pos = new JournalPos(chunks);
+            await using var app = await StartAsync(pos);
+            using var cts = new CancellationTokenSource(_timeout);
+
+            using (var response = await PostJournalAsync(app, cts.Token))
+            {
+                await using var content = await response.Content.ReadAsStreamAsync(cts.Token);
+                (await content.ReadAsync(new byte[1024], cts.Token)).Should().BeGreaterThan(0);
+            }
+
+            await pos.Completed.WaitAsync(_timeout);
+            pos.Yielded.Should().BeLessThan(chunks.Length);
+            pos.CompletedRuns.Should().Be(1);
         }
 
         [Fact]
