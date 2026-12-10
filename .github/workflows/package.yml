@@ -133,6 +133,71 @@ jobs:
           azureKeyVaultTenantId: "${{ secrets.CODESIGNING_AZURE_KEY_VAULT_TENANT_ID }}"
           azureKeyVaultClientSecret: "${{ secrets.CODESIGNING_AZURE_KEY_VAULT_SECRET }}"
 
+      - name: Generate SBOM
+        shell: pwsh
+        run: |
+          $target = "${{ matrix.target }}"
+          $version = "${{ needs.version.outputs.version }}"
+          $raw = "${{ steps.copy-executables.outputs.path }}"
+
+          dotnet tool update --global CycloneDX --version 6.3.2
+          $cli = switch ("$env:RUNNER_OS-$env:RUNNER_ARCH") {
+            'Windows-X64' { @{ Asset = 'cyclonedx-win-x64.exe'; Hash = '9B360974C41A5D612EB026FB5E3BB1FA28E08865F7A4F915665B8BC94BD3BC31' } }
+            'Linux-X64'   { @{ Asset = 'cyclonedx-linux-x64'; Hash = 'BFC8B2538DA86FE239BC53658BBB63C1C8C510A293C1E6891AA5BEA5D3C58746' } }
+            'macOS-ARM64' { @{ Asset = 'cyclonedx-osx-arm64'; Hash = '750C148780154833F6401F9067D08C5A4C31567B6EE3C26C062C3A95C62D741C' } }
+            'macOS-X64'   { @{ Asset = 'cyclonedx-osx-x64'; Hash = '0EA92306FC7D7C30ED112A7463781A200585A3BF1CDAF77229181C5AABD1D4B6' } }
+            default { throw "Unsupported runner $env:RUNNER_OS-$env:RUNNER_ARCH" }
+          }
+          $cliPath = Join-Path $env:RUNNER_TEMP $cli.Asset
+          Invoke-WebRequest "https://github.com/CycloneDX/cyclonedx-cli/releases/download/v0.33.1/$($cli.Asset)" -OutFile $cliPath
+          if ((Get-FileHash $cliPath -Algorithm SHA256).Hash -ne $cli.Hash) { throw "Unexpected cyclonedx-cli checksum" }
+          if (-not $IsWindows) { chmod +x $cliPath }
+
+          New-Item -ItemType Directory -Force ./publish/sbom | Out-Null
+          foreach ($project in "fiskaltrust.Launcher", "fiskaltrust.LauncherUpdater") {
+            dotnet CycloneDX "src/$project/$project.csproj" --framework net10.0 --exclude-dev `
+              --set-name $project --set-version $version --set-type Application `
+              --output-format Json --spec-version 1.6 `
+              --output ./publish/sbom-packages --filename "$project.json"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+            $bom = Get-Content "./publish/sbom-packages/$project.json" -Raw | ConvertFrom-Json
+            $deps = Get-Content "src/$project/bin/Release/net10.0/$target/$project.deps.json" -Raw | ConvertFrom-Json
+            $runtimes = @($deps.libraries.PSObject.Properties | Where-Object { $_.Value.type -eq 'runtimepack' } | ForEach-Object {
+              $name, $packVersion = $_.Name.Substring('runtimepack.'.Length) -split '/'
+              [ordered]@{ type = 'framework'; 'bom-ref' = "pkg:nuget/$name@$packVersion"; name = $name; version = $packVersion; purl = "pkg:nuget/$name@$packVersion" }
+            })
+            if ($runtimes.Count -eq 0) { throw "No runtime pack found in $project.deps.json" }
+
+            $files = @(Get-ChildItem $raw -File | Where-Object { $_.Name -in @($project, "$project.exe") } | ForEach-Object {
+              [ordered]@{
+                type   = 'file'
+                name   = $_.Name
+                hashes = @(
+                  [ordered]@{ alg = 'SHA-256'; content = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
+                  [ordered]@{ alg = 'SHA-512'; content = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA512).Hash.ToLowerInvariant() }
+                )
+              }
+            })
+            if ($files.Count -ne 1) { throw "Expected one executable for $project in $raw, found $($files.Count)" }
+
+            $bom.components = @($bom.components) + $runtimes + $files
+            $root = $bom.dependencies | Where-Object { $_.ref -eq $bom.metadata.component.'bom-ref' }
+            $root.dependsOn = @($root.dependsOn) + @($runtimes | ForEach-Object { $_.'bom-ref' })
+
+            $sbom = "./publish/sbom/$project.$version.$target.cdx.json"
+            $bom | ConvertTo-Json -Depth 32 | Set-Content $sbom -Encoding utf8NoBOM
+            & $cliPath validate --input-file $sbom --input-format json --input-version v1_6 --fail-on-errors
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Upload SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-${{ matrix.target }}
+          path: ./publish/sbom/*.cdx.json
+          if-no-files-found: error
+
       - name: Upload zip and hash of output package
         uses: ./middleware/.github/actions/package-v2
         with:
