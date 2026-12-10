@@ -140,6 +140,9 @@ jobs:
           $version = "${{ needs.version.outputs.version }}"
           $raw = "${{ steps.copy-executables.outputs.path }}"
 
+          $dotnet = Get-Item (Get-Command dotnet).Source
+          if ($dotnet.LinkTarget) { $dotnet = Get-Item $dotnet.ResolvedTarget }
+          $env:DOTNET_ROOT = $dotnet.DirectoryName
           dotnet tool update --global CycloneDX --version 6.3.2
           $cli = switch ("$env:RUNNER_OS-$env:RUNNER_ARCH") {
             'Windows-X64' { @{ Asset = 'cyclonedx-win-x64.exe'; Hash = '9B360974C41A5D612EB026FB5E3BB1FA28E08865F7A4F915665B8BC94BD3BC31' } }
