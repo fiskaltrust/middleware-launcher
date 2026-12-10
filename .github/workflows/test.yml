@@ -20,15 +20,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          submodules: true
+          token: ${{ secrets.MIDDLEWARE_READ_TOKEN }}
 
       - name: build
-        uses: fiskaltrust/middleware/.github/actions/build@main
+        uses: ./middleware/.github/actions/build
         with:
           pattern: fiskaltrust.Launcher.sln
           configuration: Debug
 
       - name: Unit Tests
-        uses: fiskaltrust/middleware/.github/actions/test@main
+        uses: ./middleware/.github/actions/test
         with:
           directory: test
           pattern: "UnitTest"
@@ -36,7 +38,7 @@ jobs:
           artifactName: "UnitTest-${{ matrix.vmImage }}.test-results"
 
       - name: Integration Tests
-        uses: fiskaltrust/middleware/.github/actions/test@main
+        uses: ./middleware/.github/actions/test
         with:
           directory: test
           pattern: "IntegrationTest"
