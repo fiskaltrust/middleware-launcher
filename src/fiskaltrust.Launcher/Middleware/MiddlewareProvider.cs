@@ -115,7 +115,7 @@ namespace fiskaltrust.Launcher.Middleware
 
             var market = GetQueueMarket(queueConfiguration);
             IMiddlewareClient client;
-            if (market is "PL" or "EU" or "BE" or "ES")
+            if (market is "PL" or "EU" or "BE" or "ES" or "DE")
             {
                 client = new InProcessMiddlewareClientV2(StartQueueV2(queueConfiguration, market));
             }
@@ -155,6 +155,8 @@ namespace fiskaltrust.Launcher.Middleware
                 "BE" => new fiskaltrust.Middleware.Localization.QueueBE.QueueBEBootstrapper(queueConfiguration.Id, loggerFactory, configuration, _scus.GetById<IBESSCD>(scuId, scuUrl), storageProvider),
                 "ES" => new fiskaltrust.Middleware.Localization.QueueES.QueueESBootstrapper(queueConfiguration.Id, loggerFactory, configuration, _scus.GetById<IESSSCD>(scuId, scuUrl), storageProvider),
                 "EU" => new fiskaltrust.Middleware.Localization.QueueEU.QueueEUBootstrapper(queueConfiguration.Id, loggerFactory, configuration, storageProvider),
+                "DE" => new fiskaltrust.Middleware.Localization.QueueDE.v2.QueueDEBootstrapper(queueConfiguration.Id, loggerFactory, configuration, _scus, storageProvider),
+
                 _ => throw new NotSupportedException($"The market {market} of the queue {queueConfiguration.Id} is not supported for v2."),
             };
 

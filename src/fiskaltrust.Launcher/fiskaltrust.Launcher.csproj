@@ -50,6 +50,7 @@
   -->
   <ItemGroup Label="Monolithic: queues">
     <ProjectReference Include="../../middleware/queue/src/fiskaltrust.Middleware.Localization.v2/fiskaltrust.Middleware.Localization.v2.csproj" />
+    <ProjectReference Include="../../middleware/queue/src/fiskaltrust.Middleware.Localization.QueueDE.v2/fiskaltrust.Middleware.Localization.QueueDE.v2.csproj" />
     <ProjectReference Include="../../middleware/queue/src/fiskaltrust.Middleware.Localization.QueueEU/fiskaltrust.Middleware.Localization.QueueEU.csproj" />
     <ProjectReference Include="../../middleware/queue/src/fiskaltrust.Middleware.Localization.QueueBE/fiskaltrust.Middleware.Localization.QueueBE.csproj" />
     <ProjectReference Include="../../middleware/queue/src/fiskaltrust.Middleware.Localization.QueueES/fiskaltrust.Middleware.Localization.QueueES.csproj" />

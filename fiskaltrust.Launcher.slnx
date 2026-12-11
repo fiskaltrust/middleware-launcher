@@ -1,0 +1,62 @@
+<Solution>
+  <Folder Name="/middleware/" />
+  <Folder Name="/middleware/queue/">
+    <Project Path="middleware/queue/src/fiskaltrust.Middleware.Contracts/fiskaltrust.Middleware.Contracts.csproj" />
+    <Project Path="middleware/queue/src/fiskaltrust.Middleware.Journal.DE.Common/fiskaltrust.Middleware.Journal.DE.Common.csproj" />
+    <Project Path="middleware/queue/src/fiskaltrust.Middleware.Journal.DE.DSFinVK/fiskaltrust.Middleware.Journal.DE.DSFinVK.csproj" />
+    <Project Path="middleware/queue/src/fiskaltrust.Middleware.Journal.DE.TAR/fiskaltrust.Middleware.Journal.DE.TAR.csproj" />
+    <Project Path="middleware/queue/src/fiskaltrust.Middleware.Localization.QueueAT/fiskaltrust.Middleware.Localization.QueueAT.csproj" />
+    <Project Path="middleware/queue/src/fiskaltrust.Middleware.Localization.QueueBE/fiskaltrust.Middleware.Localization.QueueBE.csproj" />
+    <Project Path="middleware/queue/src/fiskaltrust.Middleware.Localization.QueueDE.v2/fiskaltrust.Middleware.Localization.QueueDE.v2.csproj" />
+    <Project Path="middleware/queue/src/fiskaltrust.Middleware.Localization.QueueDE/fiskaltrust.Middleware.Localization.QueueDE.csproj" />
+    <Project Path="middleware/queue/src/fiskaltrust.Middleware.Localization.QueueES/fiskaltrust.Middleware.Localization.QueueES.csproj" />
+    <Project Path="middleware/queue/src/fiskaltrust.Middleware.Localization.QueueEU/fiskaltrust.Middleware.Localization.QueueEU.csproj" />
+    <Project Path="middleware/queue/src/fiskaltrust.Middleware.Localization.QueueFR/fiskaltrust.Middleware.Localization.QueueFR.csproj" />
+    <Project Path="middleware/queue/src/fiskaltrust.Middleware.Localization.QueueIT/fiskaltrust.Middleware.Localization.QueueIT.csproj" />
+    <Project Path="middleware/queue/src/fiskaltrust.Middleware.Localization.QueueME/fiskaltrust.Middleware.Localization.QueueME.csproj" />
+    <Project Path="middleware/queue/src/fiskaltrust.Middleware.Localization.QueuePL/fiskaltrust.Middleware.Localization.QueuePL.csproj" />
+    <Project Path="middleware/queue/src/fiskaltrust.Middleware.Localization.v2/fiskaltrust.Middleware.Localization.v2.csproj" />
+    <Project Path="middleware/queue/src/fiskaltrust.Middleware.Queue.SQLite/fiskaltrust.Middleware.Queue.SQLite.csproj" />
+    <Project Path="middleware/queue/src/fiskaltrust.Middleware.Queue/fiskaltrust.Middleware.Queue.csproj" />
+    <Project Path="middleware/queue/src/fiskaltrust.Middleware.QueueSynchronizer/fiskaltrust.Middleware.QueueSynchronizer.csproj" />
+    <Project Path="middleware/queue/src/fiskaltrust.Middleware.Storage.AzureTableStorage/fiskaltrust.Middleware.Storage.AzureTableStorage.csproj" />
+    <Project Path="middleware/queue/src/fiskaltrust.Middleware.Storage.Base/fiskaltrust.Middleware.Storage.Base.csproj" />
+    <Project Path="middleware/queue/src/fiskaltrust.Middleware.Storage.InMemory/fiskaltrust.Middleware.Storage.InMemory.csproj" />
+    <Project Path="middleware/queue/src/fiskaltrust.Middleware.Storage.SQLite/fiskaltrust.Middleware.Storage.SQLite.csproj" />
+    <Project Path="middleware/queue/src/fiskaltrust.Middleware.Storage/fiskaltrust.Middleware.Storage.csproj" />
+  </Folder>
+  <Folder Name="/middleware/storage/">
+    <Project Path="middleware/storage/src/fiskaltrust.storage/fiskaltrust.storage.csproj" />
+  </Folder>
+  <Folder Name="/middleware/scu-de/">
+    <Project Path="middleware/scu-de/src/fiskaltrust.Middleware.SCU.DE.FiskalyCertified/fiskaltrust.Middleware.SCU.DE.FiskalyCertified.csproj" />
+    <Project Path="middleware/scu-de/src/fiskaltrust.Middleware.SCU.DE.Helpers.TLVLogParser/fiskaltrust.Middleware.SCU.DE.Helpers.TLVLogParser.csproj" />
+    <Project Path="middleware/scu-de/src/fiskaltrust.Middleware.SCU.DE.Swissbit/fiskaltrust.Middleware.SCU.DE.Swissbit.csproj" />
+    <Project Path="middleware/scu-de/src/fiskaltrust.Middleware.SCU.DE.SwissbitCloudV2/fiskaltrust.Middleware.SCU.DE.SwissbitCloudV2.csproj" />
+  </Folder>
+  <Folder Name="/middleware/scu-it/">
+    <Project Path="middleware/scu-it/src/fiskaltrust.Middleware.SCU.IT.Abstraction/fiskaltrust.Middleware.SCU.IT.Abstraction.csproj" />
+    <Project Path="middleware/scu-it/src/fiskaltrust.Middleware.SCU.IT.CustomRTPrinter/fiskaltrust.Middleware.SCU.IT.CustomRTPrinter.csproj" />
+    <Project Path="middleware/scu-it/src/fiskaltrust.Middleware.SCU.IT.CustomRTServer/fiskaltrust.Middleware.SCU.IT.CustomRTServer.csproj" />
+    <Project Path="middleware/scu-it/src/fiskaltrust.Middleware.SCU.IT.EpsonRTPrinter/fiskaltrust.Middleware.SCU.IT.EpsonRTPrinter.csproj" />
+    <Project Path="middleware/scu-it/src/fiskaltrust.Middleware.SCU.IT.EpsonRTServer/fiskaltrust.Middleware.SCU.IT.EpsonRTServer.csproj" />
+  </Folder>
+  <Folder Name="/middleware/scu-pl/">
+    <Project Path="middleware/scu-pl/src/fiskaltrust.Middleware.SCU.PL.Abstraction/fiskaltrust.Middleware.SCU.PL.Abstraction.csproj" />
+    <Project Path="middleware/scu-pl/src/fiskaltrust.Middleware.SCU.PL.PosNet/fiskaltrust.Middleware.SCU.PL.PosNet.csproj" />
+  </Folder>
+  <Folder Name="/possystem-api/">
+    <Project Path="possystem-api/src/fiskaltrust.Api.PosSystem.Core/fiskaltrust.Api.PosSystem.Core.csproj" />
+    <Project Path="possystem-api/src/fiskaltrust.Api.PosSystem.Local/fiskaltrust.Api.PosSystem.Local.csproj" />
+    <Project Path="possystem-api/src/fiskaltrust.Api.PosSystem.Mappings/fiskaltrust.Api.PosSystem.Mappings.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/fiskaltrust.Launcher.Common/fiskaltrust.Launcher.Common.csproj" />
+    <Project Path="src/fiskaltrust.Launcher/fiskaltrust.Launcher.csproj" />
+    <Project Path="src/fiskaltrust.LauncherUpdater/fiskaltrust.LauncherUpdater.csproj" />
+  </Folder>
+  <Folder Name="/test/">
+    <Project Path="test/fiskaltrust.Launcher.IntegrationTest/fiskaltrust.Launcher.IntegrationTest.csproj" />
+    <Project Path="test/fiskaltrust.Launcher.UnitTest/fiskaltrust.Launcher.UnitTest.csproj" />
+  </Folder>
+</Solution>
